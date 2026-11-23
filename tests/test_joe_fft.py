@@ -4,9 +4,11 @@ import math
 import sys
 from pathlib import Path
 import time
+import secrets
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from fft_golden import generate_vectors, validate
 from ece598_board import Board
 from ece598_scan import DEFAULT_CHAIN_LENGTH, Scan, ScanBus, ScanError
 from scan_map import ScanMap
@@ -14,7 +16,7 @@ from ft232h_mpsse import FT232HError
 
 REGISTERS = {"point": 0x600, "start": 0x500, "reset": 0x480,
              "done": 0x440, "stage": 0x420}
-CLOCK_CONFIG = 0x08  # osc_sel=0, div_sel=2 (/4); not a measured MHz value
+CLOCK_CONFIG = 0x05  # osc_sel=0, div_sel=2 (/4); not a measured MHz value
 MAP_PATH = Path(__file__).resolve().parent.parent / "maps" / "block_scan.txt"
 
 
@@ -135,23 +137,34 @@ def run_fft(bus, inputs, expected, stages=9, timeout=30.0):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--points", type=int, choices=[8, 16, 32, 64, 128, 256, 512, 1024], default=8)
-    parser.add_argument("--stages", type=int, choices=range(1, 11), default=9,
-                        help="stage count; default 9 from supplied stimulus, written as 8")
+    parser.add_argument("--stages", type=int, choices=range(1, 11), default=None,
+                        help="number of stages; defaults to log2(points), written as stages-1")
     parser.add_argument("--input", type=Path, help="exactly --points packed 32-bit hex input words")
     parser.add_argument("--expected", type=Path, help="exactly --points golden hex output words in SRAM order")
+    parser.add_argument("--seed", type=int, default=None, help="reproduce random inputs using this seed")
+    parser.add_argument("--offline", action="store_true", help="generate vectors without opening USB")
     parser.add_argument("--timeout", type=positive_seconds, default=30.0)
     add_connection_args(parser)
     args = parser.parse_args()
     if (args.input is None) != (args.expected is None):
-        parser.error("provide both --input and --expected, or neither for the zero-input smoke test")
+        parser.error("provide both --input and --expected, or neither to generate random vectors")
+    if args.stages is None:
+        args.stages = args.points.bit_length() - 1
+    seed = args.seed if args.seed is not None else secrets.randbits(64)
     try:
-        inputs = load_words(args.input, args.points) if args.input else [0] * args.points
-        expected = load_words(args.expected, args.points) if args.expected else [0] * args.points
+        validate(args.points, args.stages)
+        generated_inputs, generated_expected = generate_vectors(args.points, args.stages, seed)
+        inputs = load_words(args.input, args.points) if args.input else generated_inputs
+        expected = load_words(args.expected, args.points) if args.expected else generated_expected
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"Group 9: {args.points} points, {args.stages} stages, clock config 0x08 (osc 0 /4)")
     if args.input is None:
-        print("Simple FFT: zero-input smoke test; use golden vectors to validate nonzero FFT arithmetic.")
+        print(f"Random binary16 input; seed={seed}; exact per-operation FPGA golden model, raw SRAM order")
+    if args.offline:
+        for i, (a, b) in enumerate(zip(inputs, expected)):
+            print(f"{i:04d}: input={a:08X} expected={b:08X}")
+        return 0
     try:
         with connected(args.serial) as bus:
             run_fft(bus, inputs, expected, args.stages, args.timeout)

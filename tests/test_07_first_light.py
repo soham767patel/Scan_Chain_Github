@@ -69,6 +69,7 @@ def main() -> None:
                     help="after first light, switch to the external clk_i and "
                          "issue a burst of exactly --cycles pulses")
     ap.add_argument("--cycles", type=int, default=1000)
+    ap.add_argument("--hold", action="store_true", help="keep the internal clock running for measurement until Enter")
     args = ap.parse_args()
     if not (0 <= args.osc <= 3 and 0 <= args.div <= 7):
         sys.exit("osc must be 0..3 and div must be 0..7")
@@ -112,6 +113,9 @@ def main() -> None:
             print(f"FAIL - slow_clk_o stuck at {seen}.")
             print("  The configuration read back correctly, so suspect the")
             print("  ring oscillator itself: check VDD, then try --external.")
+
+        if args.hold:
+            input("Reset released. Measure slow_clk_o, then press Enter to continue. ")
 
         if args.external:
             print(f"\nSwitching to the external clock and issuing exactly "

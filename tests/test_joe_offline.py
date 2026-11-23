@@ -87,7 +87,8 @@ class Tests(unittest.TestCase):
                 fft.load_words(path, 8)
 
     def call_cli(self, module, args, bus):
-        with patch.object(sys, "argv", ["test"] + args), \
+        with patch.object(fft, "generate_vectors", return_value=([0]*8, [0]*8)), \
+                patch.object(sys, "argv", ["test"] + args), \
                 patch.object(module, "connected", return_value=contextlib.nullcontext(bus)), \
                 contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()):

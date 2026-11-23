@@ -16,7 +16,13 @@ GROUP9_CLK_CONFIG = 0x00000008  # osc_sel=0, div_sel=2 (divide by 4)
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--serial", default=None)
+    ap.add_argument(
+        "--clock-config", type=lambda value: int(value, 0), default=GROUP9_CLK_CONFIG,
+        help="32-bit clock configuration word in decimal or hex (default: 0x00000008)",
+    )
     args = ap.parse_args()
+    if not 0 <= args.clock_config <= 0xFFFFFFFF:
+        ap.error("--clock-config must fit in an unsigned 32-bit word")
 
     with Board.open(serial=args.serial) as board:
         board.set(rst_n=0)
@@ -25,12 +31,12 @@ def main() -> None:
             ScanMap(MAP_PATH),
         )
 
-        bus.write_clk_config(GROUP9_CLK_CONFIG)
+        bus.write_clk_config(args.clock_config)
         got = bus.read_clk_config()
-        ok = got == GROUP9_CLK_CONFIG  # check read back
+        ok = got == args.clock_config  # check read back
 
         print(
-            f"Group 9 clock: wrote 0x{GROUP9_CLK_CONFIG:08X}, "
+            f"Group 9 clock: wrote 0x{args.clock_config:08X}, "
             f"read 0x{got:08X} — {'PASS' if ok else 'FAIL'}"
         )
 
