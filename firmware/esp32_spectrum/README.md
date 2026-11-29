@@ -110,6 +110,7 @@ the host can power VDDIO and then VCORE first. Send commands with
 | `bringup` | chain length, 199 worst-case patterns, clock config, release rst_n |
 | `start` | golden self-test, then the live spectrum on the chip (`ref` = ESP32 engine) |
 | `sweep`, `limit`, `point <shift> <update> <capture>` | timing exploration |
+| `clkfreq <cfg>` | chip clock for one config (hardware pulse counter on `slow_clk_o`, validated against the Saleae to 0.03 %); leaves rst_n asserted |
 | `clktest <cfg> [n256] [n1024]` | chip clock test: configure, golden + random FFTs vs the ESP32 reference, 1024 SRAM words |
 | `drive <0-3>` | pad drive strength (default 0) |
 | `reset` | assert rst_n |

@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "driver/pulse_cnt.h"
 #include "driver/uart.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -167,16 +168,49 @@ void limit_search() {
 #endif
 
 #ifdef CONFIG_SPECTRUM_USE_CHIP
-// Chip clock from slow_clk_o (= chip clock / 1024), counted by polling.
+// Chip clock from slow_clk_o (= chip clock / 1024), counted by the ESP32's
+// hardware pulse counter (polling undercounted above ~420 MHz). GPIO 14.
 float chip_clock_mhz(int ms) {
-    const int64_t end = esp_timer_get_time() + (int64_t)ms * 1000;
-    int last = chip::slow_clk_level(), rises = 0;
-    while (esp_timer_get_time() < end) {
-        const int now = chip::slow_clk_level();
-        rises += now && !last;
-        last = now;
+    static pcnt_unit_handle_t unit = nullptr;
+    if (!unit) {
+        pcnt_unit_config_t ucfg = {};
+        ucfg.low_limit = -1;
+        ucfg.high_limit = 30000;
+        ucfg.flags.accum_count = 1;                 // keep counting past high_limit
+        ESP_ERROR_CHECK(pcnt_new_unit(&ucfg, &unit));
+        pcnt_chan_config_t ccfg = {};
+        ccfg.edge_gpio_num = 14;                    // slow_clk_o (WIRING.md)
+        ccfg.level_gpio_num = -1;
+        pcnt_channel_handle_t chan = nullptr;
+        ESP_ERROR_CHECK(pcnt_new_channel(unit, &ccfg, &chan));
+        ESP_ERROR_CHECK(pcnt_channel_set_edge_action(chan, PCNT_CHANNEL_EDGE_ACTION_INCREASE,
+                                                     PCNT_CHANNEL_EDGE_ACTION_HOLD));
+        ESP_ERROR_CHECK(pcnt_unit_add_watch_point(unit, ucfg.high_limit));
+        ESP_ERROR_CHECK(pcnt_unit_enable(unit));
     }
-    return rises * 1024.0f / (ms * 1000.0f);
+    pcnt_unit_clear_count(unit);
+    const int64_t t0 = esp_timer_get_time();
+    pcnt_unit_start(unit);
+    vTaskDelay(pdMS_TO_TICKS(ms));
+    pcnt_unit_stop(unit);
+    const int64_t t1 = esp_timer_get_time();
+    int count = 0;
+    pcnt_unit_get_count(unit, &count);
+    return count * 1024.0f / (float)(t1 - t0);          // edges/us * 1024 = MHz
+}
+
+// Frequency only: configure in reset, release, measure, assert reset again.
+void clock_freq(uint32_t cfg) {
+    chip::reset_assert();
+    chip::write_clk_config(cfg);
+    uint32_t rb = 0;
+    const bool ready = chip::read_clk_config(&rb);
+    chip::reset_release();
+    vTaskDelay(pdMS_TO_TICKS(2));
+    const float mhz = chip_clock_mhz(100);
+    chip::reset_assert();
+    printf("CLKFREQ cfg 0x%02lX (read 0x%02lX%s) %7.2f MHz\n", (unsigned long)cfg,
+           (unsigned long)(rb & 0x1F), ready ? "" : " NOT READY", mhz);
 }
 
 // Over-clock test at one clock config: configure in reset, release, then
@@ -287,7 +321,7 @@ bool chip_bring_up(Splash &splash) {
 FftEngine *console(Splash &splash) {
     uart_driver_install(UART_NUM_0, 1024, 0, 0, nullptr, 0);
     splash.add("WAITING FOR HOST", lcd::kYellow);
-    printf("\nREADY commands: wiring | bringup | sweep | limit | point <shift> <update> <capture> | clktest <cfg> [n256] [n1024] | drive <0-3> | start | ref | reset\n");
+    printf("\nREADY commands: wiring | bringup | sweep | limit | point <shift> <update> <capture> | clkfreq <cfg> | clktest <cfg> [n256] [n1024] | drive <0-3> | start | ref | reset\n");
     bool chip_ok = false;
     char line[64];
     size_t len = 0;
@@ -331,6 +365,12 @@ FftEngine *console(Splash &splash) {
                 chip::set_spins(a, b);
                 printf("SPINS shift %u strobe %u (%.1f ns/bit)\n", a, b, chip::measure_bit_ns());
             }
+        } else if (!strncmp(line, "clkfreq ", 8)) {
+            unsigned cfg = 0;
+            if (chip_ok && sscanf(line + 8, "%x", &cfg) == 1 && cfg <= 0x1F)
+                clock_freq(cfg);
+            else
+                printf("CLKFREQ usage: clkfreq <cfg hex> (after bringup; leaves rst_n asserted)\n");
         } else if (!strncmp(line, "clktest ", 8)) {
             unsigned cfg = 0;
             int a = 10, b = 3;
