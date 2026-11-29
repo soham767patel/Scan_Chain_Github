@@ -110,6 +110,7 @@ the host can power VDDIO and then VCORE first. Send commands with
 | `bringup` | chain length, 199 worst-case patterns, clock config, release rst_n |
 | `start` | golden self-test, then the live spectrum on the chip (`ref` = ESP32 engine) |
 | `sweep`, `limit`, `point <shift> <update> <capture>` | timing exploration |
+| `clktest <cfg> [n256] [n1024]` | chip clock test: configure, golden + random FFTs vs the ESP32 reference, 1024 SRAM words |
 | `drive <0-3>` | pad drive strength (default 0) |
 | `reset` | assert rst_n |
 
@@ -130,3 +131,6 @@ Measured 2026-11-29 at the defaults (step 0, drive 0, clock config 0x05):
   about 0.8 V.
 - **Clock-config watchdog:** the demo also checks the clock config every second
   and restores it if needed.
+
+Clock and voltage characterization of the chip (over-clocking, undervolting,
+full voltage/frequency tables): [docs/chip_characterization.md](../../docs/chip_characterization.md).

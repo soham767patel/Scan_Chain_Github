@@ -24,6 +24,7 @@
 #include "chip_scan.h"
 #include "fft_engine.h"
 #include "golden_vector.h"
+#include "half.h"
 #include "lcd.h"
 #include "spectrum.h"
 
@@ -165,6 +166,81 @@ void limit_search() {
 }
 #endif
 
+#ifdef CONFIG_SPECTRUM_USE_CHIP
+// Chip clock from slow_clk_o (= chip clock / 1024), counted by polling.
+float chip_clock_mhz(int ms) {
+    const int64_t end = esp_timer_get_time() + (int64_t)ms * 1000;
+    int last = chip::slow_clk_level(), rises = 0;
+    while (esp_timer_get_time() < end) {
+        const int now = chip::slow_clk_level();
+        rises += now && !last;
+        last = now;
+    }
+    return rises * 1024.0f / (ms * 1000.0f);
+}
+
+// Over-clock test at one clock config: configure in reset, release, then
+// golden FFTs, random FFTs checked against the bit-exact ESP32 reference,
+// and a full 1024-word SRAM write/read-back.
+void clock_test(uint32_t cfg, int n256, int n1024) {
+    static uint32_t chip_buf[1024], ref_buf[1024];
+    static uint32_t x = 0x5EED598;
+    auto rnd = [&]() { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return x; };
+    auto rnd_unit = [&]() { return (float)(rnd() >> 8) / 8388608.0f - 1.0f; };   // [-1, 1)
+
+    chip::reset_assert();
+    chip::write_clk_config(cfg);
+    uint32_t rb = 0;
+    const bool ready = chip::read_clk_config(&rb);
+    chip::reset_release();
+    vTaskDelay(pdMS_TO_TICKS(2));
+    const float mhz = chip_clock_mhz(100);
+
+    int golden_bad = 0;
+    for (int k = 0; k < 3; k++)
+        golden_bad += self_test(s_chip_engine) != 0;
+
+    int bad_runs[2] = {}, bad_words[2] = {}, failed[2] = {};
+    const int sizes[2] = {256, 1024}, counts[2] = {n256, n1024};
+    for (int s_i = 0; s_i < 2; s_i++) {
+        const int n = sizes[s_i], stages = fft_ref::log2_points(n);
+        for (int k = 0; k < counts[s_i]; k++) {
+            for (int i = 0; i < n; i++)
+                chip_buf[i] = ref_buf[i] = half::pack(rnd_unit(), rnd_unit());
+            fft_ref::run(ref_buf, n, stages);
+            if (!s_chip_engine.run(chip_buf, n, stages)) {
+                failed[s_i]++;
+                bad_runs[s_i]++;
+                continue;
+            }
+            int w = 0;
+            for (int i = 0; i < n; i++)
+                w += chip_buf[i] != ref_buf[i];
+            bad_words[s_i] += w;
+            bad_runs[s_i] += w > 0;
+        }
+    }
+
+    int sram_bad = 0, not_ready = 0;
+    for (int i = 0; i < 1024; i++)
+        chip::write((uint32_t)i, chip_buf[i] = rnd());
+    for (int i = 0; i < 1024; i++) {
+        uint32_t v = 0;
+        if (!chip::read((uint32_t)i, &v))
+            not_ready++;
+        else
+            sram_bad += v != chip_buf[i];
+    }
+    const bool pass = ready && (rb & 0x1F) == cfg && !golden_bad && !bad_runs[0] && !bad_runs[1] &&
+                      !sram_bad && !not_ready;
+    printf("CLKTEST cfg 0x%02lX (read 0x%02lX) %6.1f MHz | golden %d/3 bad | 256-pt %d/%d bad (%d words, %d timeouts)"
+           " | 1024-pt %d/%d bad (%d words, %d timeouts) | sram %d/1024 bad, %d not ready | %s\n",
+           (unsigned long)cfg, (unsigned long)(rb & 0x1F), mhz, golden_bad, bad_runs[0], n256,
+           bad_words[0], failed[0], bad_runs[1], n1024, bad_words[1], failed[1], sram_bad, not_ready,
+           pass ? "PASS" : "FAIL");
+}
+#endif
+
 // Chain length, scan patterns, clock config, release rst_n. Logs to splash.
 bool chip_bring_up(Splash &splash) {
 #ifdef CONFIG_SPECTRUM_USE_CHIP
@@ -211,7 +287,7 @@ bool chip_bring_up(Splash &splash) {
 FftEngine *console(Splash &splash) {
     uart_driver_install(UART_NUM_0, 1024, 0, 0, nullptr, 0);
     splash.add("WAITING FOR HOST", lcd::kYellow);
-    printf("\nREADY commands: wiring | bringup | sweep | limit | point <shift> <update> <capture> | drive <0-3> | start | ref | reset\n");
+    printf("\nREADY commands: wiring | bringup | sweep | limit | point <shift> <update> <capture> | clktest <cfg> [n256] [n1024] | drive <0-3> | start | ref | reset\n");
     bool chip_ok = false;
     char line[64];
     size_t len = 0;
@@ -255,6 +331,13 @@ FftEngine *console(Splash &splash) {
                 chip::set_spins(a, b);
                 printf("SPINS shift %u strobe %u (%.1f ns/bit)\n", a, b, chip::measure_bit_ns());
             }
+        } else if (!strncmp(line, "clktest ", 8)) {
+            unsigned cfg = 0;
+            int a = 10, b = 3;
+            if (chip_ok && sscanf(line + 8, "%x %d %d", &cfg, &a, &b) >= 1 && cfg <= 0x1F)
+                clock_test(cfg, a, b);
+            else
+                printf("CLKTEST usage: clktest <cfg hex> [n256] [n1024] (after bringup)\n");
         } else if (!strncmp(line, "drive ", 6)) {
             const int cap = atoi(line + 6);
             if (cap >= 0 && cap <= 3) {
