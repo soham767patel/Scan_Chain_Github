@@ -38,16 +38,27 @@ from __future__ import annotations
 
 import time
 
-from ece598_board import (Board, C_DATA_OUT, C_DIR,
+from ece598_board import (PINS, Board, C_DATA_OUT, C_DIR,
                           LOAD_CHAIN_ACTIVE_HIGH, LOAD_CHIP_ACTIVE_HIGH)
 
 # Logical scan chain length per block, from share/block_scan.sv.
 # Verify per block with test_05_chain_length.py before trusting a bit map.
 DEFAULT_CHAIN_LENGTH = 87
 
-# Bits per USB round trip.  Each read bit produces one result byte and the
-# FT232H RX FIFO is 1 KB, so keep this well under 1024.
-BITS_PER_CHUNK = 32
+# Result bytes per USB round trip when sampling data_out.  Each sampled bit
+# returns one byte and the FT232H RX FIFO is 1 KB, so stay well under 1024.
+BITS_PER_CHUNK = 512
+
+# Fast scan mode (measured on the chip with a Saleae, 2026-11-29).  The FT232H
+# executes one GPIO write every ~580 ns with the kit's 1 MHz TCK, but every
+# ~200 ns with the MPSSE clock at 30 MHz.  Four writes per bit then give
+# 0.8 us/bit (1.25 Mbit/s) with >= 160 ns between phi falling and phi_bar
+# rising; random, alternating, solid and walking patterns all read back clean,
+# and data_out settles within 40 ns of phi_bar rising.  The fast clock is set
+# only inside each scan transfer and restored at its end, so clock_cycles()
+# on clk_i (= TCK) keeps the frequency Board.open() chose.
+FAST_GPIO_CLOCK = b"\x8A\x86\x00\x00"    # 60 MHz base, divisor 0 -> 30 MHz
+GPIO_WRITE_US = {True: 0.2, False: 0.6}  # measured time per GPIO write
 
 
 class ScanError(Exception):
@@ -55,13 +66,20 @@ class ScanError(Exception):
 
 
 class Scan:
-    """Shift / update / capture on one block's scan chain."""
+    """Shift / update / capture on one block's scan chain.
+
+    fast=True (default): 30 MHz engine clock + 4 GPIO writes per bit.
+    fast=False: the original 5 writes per bit at the board's TCK (slower,
+    larger margins) -- use it if a new board misbehaves.
+    """
 
     def __init__(self, board: Board, length: int = DEFAULT_CHAIN_LENGTH,
-                 scan_id: int = 0, verbose: bool = True):
+                 scan_id: int = 0, verbose: bool = True, fast: bool = True):
         self.board = board
         self.length = length
         self.verbose = verbose
+        self.fast = fast
+        self._bit_cache: dict = {}          # (c, bit, sample) -> (bytes, c)
         self.scan_id = 1 if scan_id else 0
         self.board.set(scan_id=self.scan_id, phi=0, phi_bar=0, data_in=0)
 
@@ -70,40 +88,127 @@ class Scan:
             print(f"  [scan] {msg}")
 
     # -- command compilation -------------------------------------------------
-    def _shift_states(self, bit: int) -> list[int]:
-        r"""Five ACBUS bytes that shift one bit, phases never overlapping.
+    # Each _op_* takes the ACBUS byte the pins are at, returns the MPSSE bytes
+    # for that step and the ACBUS byte afterwards, so a whole register access
+    # can be compiled into ONE USB transfer (see ScanBus).
+    @staticmethod
+    def _apply(c: int, **signals: int) -> int:
+        for name, value in signals.items():
+            bank, bit, is_out = PINS[name]
+            if bank != "C" or not is_out:
+                raise ValueError(f"{name!r} is not an ACBUS output")
+            c = (c | (1 << bit)) if value else (c & ~(1 << bit))
+        return c & 0xFF
 
-            din  --<      bit      >--
-            phi  ___/---\____________
-            phib __________/---\_____
+    @staticmethod
+    def _cmd(states: list[int]) -> bytes:
+        out = bytearray()
+        for value in states:
+            out += bytes([0x82, value & 0xFF, C_DIR])
+        return bytes(out)
+
+    def _shift_states(self, bit: int, c: int | None = None) -> list[int]:
+        r"""ACBUS bytes that shift one bit; phases never overlap.
+
+            fast (4 writes)              safe (5 writes)
+            din  =<    bit    >==        din  --<      bit      >--
+            phi  _/--\_________          phi  ___/---\____________
+            phib _______/--\___          phib __________/---\_____
+
+        In fast mode data_in changes in the same write that raises phi.  The
+        master latch is transparent while phi = 1 and captures on phi
+        falling, one write (~200 ns) later, so the data is stable through
+        the capturing edge.
         """
-        b = self.board
-        return [
-            b.c_with(data_in=bit, phi=0, phi_bar=0),   # setup data
-            b.c_with(data_in=bit, phi=1, phi_bar=0),   # master transparent
-            b.c_with(data_in=bit, phi=0, phi_bar=0),   # master holds
-            b.c_with(data_in=bit, phi=0, phi_bar=1),   # slave transparent
-            b.c_with(data_in=bit, phi=0, phi_bar=0),   # slave holds -> idle
+        c = self.board.c_value if c is None else c
+
+        def s(phi: int, phi_bar: int) -> int:
+            return self._apply(c, data_in=bit, phi=phi, phi_bar=phi_bar)
+
+        if self.fast:
+            return [s(1, 0), s(0, 0), s(0, 1), s(0, 0)]
+        return [s(0, 0), s(1, 0), s(0, 0), s(0, 1), s(0, 0)]
+
+    def _op_shift(self, c: int, bits: list[int],
+                  sample: bool = False) -> tuple[bytes, int]:
+        """Shift `bits` in (bits[0] first); with sample=True, read data_out
+        (0x83) before each shift -- the bit presented there is the one you
+        want, shifting first would lose it.  Ends with data_in = 0."""
+        out = bytearray()
+        cache = self._bit_cache
+        for bit in bits:
+            key = (c, 1 if bit else 0, sample)
+            hit = cache.get(key)
+            if hit is None:
+                states = self._shift_states(key[1], c)
+                if not sample:
+                    part = self._cmd(states)
+                elif self.fast:
+                    # data_out last changed at the previous phi_bar rise,
+                    # >= one write (~200 ns) ago; measured settling < 40 ns.
+                    part = b"\x83" + self._cmd(states)
+                else:
+                    part = self._cmd(states[:1]) + b"\x83" + self._cmd(states[1:])
+                hit = cache[key] = (part, states[-1])
+            out += hit[0]
+            c = hit[1]
+        if bits:
+            c = self._apply(c, data_in=0)
+            out += self._cmd([c])
+        return bytes(out), c
+
+    def _op_update(self, c: int) -> tuple[bytes, int]:
+        on, off = (1, 0) if LOAD_CHIP_ACTIVE_HIGH else (0, 1)
+        states = [self._apply(c, load_chip=off), self._apply(c, load_chip=on),
+                  self._apply(c, load_chip=off)]
+        return self._cmd(states), states[-1]
+
+    def _op_capture(self, c: int) -> tuple[bytes, int]:
+        on, off = (1, 0) if LOAD_CHAIN_ACTIVE_HIGH else (0, 1)
+        a = self._apply
+        states = [
+            a(c, load_chain=on,  phi=0, phi_bar=0),
+            a(c, load_chain=on,  phi=1, phi_bar=0),
+            a(c, load_chain=on,  phi=0, phi_bar=0),
+            a(c, load_chain=on,  phi=0, phi_bar=1),
+            a(c, load_chain=on,  phi=0, phi_bar=0),
+            a(c, load_chain=off, phi=0, phi_bar=0),
         ]
+        return self._cmd(states), states[-1]
+
+    def _op_scan_id(self, c: int, level: int) -> tuple[bytes, int]:
+        c = self._apply(c, scan_id=1 if level else 0)
+        return self._cmd([c]), c
+
+    def _op_delay(self, c: int, us: float) -> tuple[bytes, int]:
+        """Hold the pins for ~us microseconds inside the transfer."""
+        writes = max(1, int(-(-us // GPIO_WRITE_US[self.fast])))
+        return self._cmd([c] * writes), c
+
+    def _transfer(self, cmd: bytes, c_final: int, results: int = 0) -> bytes:
+        """Send one compiled command stream; return `results` sampled bytes."""
+        ft = self.board.ft
+        if self.fast:
+            cmd = FAST_GPIO_CLOCK + cmd + ft.clock_command()
+        if results:
+            cmd += b"\x87"                                  # send-immediate
+        ft.send(cmd)
+        self.board.adopt_c(c_final)
+        if not results:
+            return b""
+        raw = ft.read(results)
+        if len(raw) != results:
+            raise ScanError(f"expected {results} result bytes, got {len(raw)}")
+        return raw
 
     def sample(self) -> int:
         """Read scan_data_out without shifting."""
         return self.board.get("data_out")
 
-    @staticmethod
-    def _cmd(states: list[int]) -> bytes:
-        out = b""
-        for value in states:
-            out += bytes([0x82, value & 0xFF, C_DIR])
-        return out
-
     # -- primitives ----------------------------------------------------------
     def update(self) -> None:
         """UPDATE: chain contents -> static_* latches (pulse load_chip)."""
-        on, off = (1, 0) if LOAD_CHIP_ACTIVE_HIGH else (0, 1)
-        self.board.set(load_chip=off)
-        self.board.set(load_chip=on)
-        self.board.set(load_chip=off)
+        self._transfer(*self._op_update(self.board.c_value))
 
     def capture(self) -> None:
         """CAPTURE: live chip state -> scan chain (destroys chain contents).
@@ -111,18 +216,7 @@ class Scan:
         Same sequence as the load_chain task in test_scan.sv: raise
         load_chain, clock one phi / phi_bar pair, drop load_chain.
         """
-        on, off = (1, 0) if LOAD_CHAIN_ACTIVE_HIGH else (0, 1)
-        b = self.board
-        states = [
-            b.c_with(load_chain=on,  phi=0, phi_bar=0),
-            b.c_with(load_chain=on,  phi=1, phi_bar=0),
-            b.c_with(load_chain=on,  phi=0, phi_bar=0),
-            b.c_with(load_chain=on,  phi=0, phi_bar=1),
-            b.c_with(load_chain=on,  phi=0, phi_bar=0),
-            b.c_with(load_chain=off, phi=0, phi_bar=0),
-        ]
-        b.ft.send(self._cmd(states))
-        b.adopt_c(states[-1])
+        self._transfer(*self._op_capture(self.board.c_value))
 
     def toggle_scan_id(self) -> None:
         """Flip scan_id. The selected group acts on either edge."""
@@ -134,16 +228,8 @@ class Scan:
 
     def shift_bits(self, bits: list[int]) -> None:
         """Shift `bits` in, bits[0] first. Does not UPDATE."""
-        for start in range(0, len(bits), BITS_PER_CHUNK):
-            chunk = bits[start:start + BITS_PER_CHUNK]
-            cmd = b""
-            for bit in chunk:
-                cmd += self._cmd(self._shift_states(1 if bit else 0))
-            self.board.ft.send(cmd)
         if bits:
-            # Keep the shadow register in step with the last state we emitted.
-            self.board.adopt_c(self._shift_states(1 if bits[-1] else 0)[-1])
-            self.board.set(data_in=0)
+            self._transfer(*self._op_shift(self.board.c_value, bits))
 
     def shift_and_sample(self, bits_out: list[int]) -> list[int]:
         """Shift `bits_out` in while sampling scan_data_out.
@@ -153,24 +239,12 @@ class Scan:
         Returns one sampled bit per element of `bits_out`.
         """
         sampled: list[int] = []
+        c = self.board.c_value
         for start in range(0, len(bits_out), BITS_PER_CHUNK):
             chunk = bits_out[start:start + BITS_PER_CHUNK]
-            cmd = b""
-            for bit in chunk:
-                states = self._shift_states(1 if bit else 0)
-                cmd += bytes([0x82, states[0] & 0xFF, C_DIR])   # idle, data set
-                cmd += b"\x83"                                  # <-- sample
-                cmd += self._cmd(states[1:])                    # then shift
-            cmd += b"\x87"                                      # send-immediate
-            self.board.ft.send(cmd)
-            raw = self.board.ft.read(len(chunk))
-            if len(raw) != len(chunk):
-                raise ScanError(f"expected {len(chunk)} result bytes, "
-                                f"got {len(raw)}")
+            cmd, c = self._op_shift(c, chunk, sample=True)
+            raw = self._transfer(cmd, c, results=len(chunk))
             sampled += [(byte >> C_DATA_OUT) & 1 for byte in raw]
-        if bits_out:
-            self.board.adopt_c(self._shift_states(1 if bits_out[-1] else 0)[-1])
-            self.board.set(data_in=0)
         return sampled
 
     # -- chain-level operations ---------------------------------------------
@@ -299,16 +373,27 @@ class ScanBus:
     Group transactions need the target running: rst_n released and a clock,
     because the group interface (rwctr / syn_pulse_gen) is synchronous.
     Clock-generator writes (group 3) are pure latches and work in reset.
+
+    Each access is compiled into ONE USB transfer (plus one read for reads).
+    After UPDATE and after each scan_id edge the pins are held for settle_us
+    inside the transfer, for the group's 2-flop scan_id synchronizer and the
+    access itself: 5 us is >100 chip clocks even at the slowest clock config
+    (23.5 MHz measured).  settle_s > 0 selects the original step-by-step
+    sequence with host sleeps instead (one USB write per step).
     """
 
-    def __init__(self, scan: Scan, smap, settle_s: float = 0.01):
+    def __init__(self, scan: Scan, smap, settle_s: float = 0.0,
+                 settle_us: float = 5.0):
         smap.require_verified()
         if smap.length != scan.length:
             raise ScanError(f"map is {smap.length} bits, chain is "
                             f"{scan.length}")
+        if scan.length > BITS_PER_CHUNK:
+            raise ScanError(f"chain longer than {BITS_PER_CHUNK} bits")
         self.scan = scan
         self.smap = smap
         self.settle_s = settle_s
+        self.settle_us = settle_us
 
     def frame(self, wen=0, ren=0, addr=0, wdata=0) -> list[int]:
         return self.smap.build(static_wen=wen, static_ren=ren,
@@ -317,13 +402,117 @@ class ScanBus:
     def decode(self, bits: list[int]) -> dict:
         return {name: self.smap.get(bits, name) for name in self.smap.order}
 
-    def write(self, addr: int, data: int) -> None:
-        """write_stuff / write_clk from the chip testbench.
+    # -- compiled accesses ---------------------------------------------------
+    def _compile_write(self, c: int, level: int, addr: int,
+                       data: int) -> tuple[bytes, int, int]:
+        """Groups A..C: shift wen=1 + addr + data, UPDATE, toggle scan_id.
+        Clock generator: scan_id = 0, shift, UPDATE, pulse scan_id 0->1->0."""
+        s, cmd = self.scan, bytearray()
 
-        Groups A..C: shift wen=1 + addr + data, UPDATE, toggle scan_id.
-        Clock generator: scan_id = 0, shift, UPDATE, then pulse scan_id
-        0 -> 1 -> 0 -- the chip's config latch is open only while scan_id = 1.
-        """
+        def add(step):
+            nonlocal c
+            part, c = step(c)
+            cmd.extend(part)
+
+        clock_target = addr >> 18 == GROUP_CLK
+        if clock_target:
+            add(lambda c: s._op_scan_id(c, 0))
+        add(lambda c: s._op_shift(c, self.frame(wen=1, addr=addr, wdata=data)))
+        add(s._op_update)
+        add(lambda c: s._op_delay(c, self.settle_us))
+        if clock_target:
+            add(lambda c: s._op_scan_id(c, 1))
+            add(lambda c: s._op_delay(c, self.settle_us))
+            add(lambda c: s._op_scan_id(c, 0))
+            level = 0
+        else:
+            level ^= 1
+            add(lambda c: s._op_scan_id(c, level))
+        add(lambda c: s._op_delay(c, self.settle_us))
+        return bytes(cmd), c, level
+
+    def _compile_read(self, c: int, level: int,
+                      addr: int) -> tuple[bytes, int, int]:
+        """shift ren=1 + addr, UPDATE, toggle scan_id (not for the clock
+        generator), CAPTURE, then shift the frame back in while sampling the
+        result out (len(frame) result bytes)."""
+        s, cmd, frame = self.scan, bytearray(), self.frame(ren=1, addr=addr)
+
+        def add(step):
+            nonlocal c
+            part, c = step(c)
+            cmd.extend(part)
+
+        add(lambda c: s._op_shift(c, frame))
+        add(s._op_update)
+        add(lambda c: s._op_delay(c, self.settle_us))
+        if addr >> 18 != GROUP_CLK:
+            level ^= 1
+            add(lambda c: s._op_scan_id(c, level))
+            add(lambda c: s._op_delay(c, self.settle_us))
+        add(s._op_capture)
+        add(lambda c: s._op_shift(c, frame, sample=True))
+        return bytes(cmd), c, level
+
+    def _decode_result(self, raw: bytes) -> tuple[int, int]:
+        fields = self.decode([(b >> C_DATA_OUT) & 1 for b in raw])
+        return fields["static_rdata"], fields["static_ready"]
+
+    def write(self, addr: int, data: int) -> None:
+        """write_stuff / write_clk from the chip testbench (one USB write)."""
+        if self.settle_s > 0:
+            return self._write_stepwise(addr, data)
+        s = self.scan
+        cmd, c, level = self._compile_write(s.board.c_value, s.scan_id, addr, data)
+        s._transfer(cmd, c)
+        s.scan_id = level
+
+    def write_many(self, items, max_bytes: int = 65536) -> None:
+        """Several writes [(addr, data), ...] in as few USB writes as possible.
+        Writes return nothing, so the FT232H just streams them back to back."""
+        if self.settle_s > 0:
+            for addr, data in items:
+                self._write_stepwise(addr, data)
+            return
+        s = self.scan
+        c, level, cmd = s.board.c_value, s.scan_id, bytearray()
+        for addr, data in items:
+            part, c, level = self._compile_write(c, level, addr, data)
+            cmd += part
+            if len(cmd) >= max_bytes:
+                s._transfer(bytes(cmd), c)
+                s.scan_id, cmd = level, bytearray()
+        if cmd:
+            s._transfer(bytes(cmd), c)
+            s.scan_id = level
+
+    def read(self, addr: int) -> tuple[int, int]:
+        """read_stuff. Returns (static_rdata, static_ready)."""
+        if self.settle_s > 0:
+            return self._read_stepwise(addr)
+        return self.read_many([addr])[0]
+
+    def read_many(self, addrs) -> list[tuple[int, int]]:
+        """Several reads, as many per USB round trip as fit in BITS_PER_CHUNK
+        result bytes (5 for the 87-bit chain). Returns [(rdata, ready), ...]."""
+        if self.settle_s > 0:
+            return [self._read_stepwise(a) for a in addrs]
+        s, n = self.scan, self.scan.length
+        per = max(1, BITS_PER_CHUNK // n)
+        out = []
+        addrs = list(addrs)
+        for i in range(0, len(addrs), per):
+            group = addrs[i:i + per]
+            c, level, cmd = s.board.c_value, s.scan_id, bytearray()
+            for addr in group:
+                part, c, level = self._compile_read(c, level, addr)
+                cmd += part
+            raw = s._transfer(bytes(cmd), c, results=n * len(group))
+            s.scan_id = level
+            out += [self._decode_result(raw[k * n:(k + 1) * n]) for k in range(len(group))]
+        return out
+
+    def _write_stepwise(self, addr: int, data: int) -> None:
         clock_target = addr >> 18 == GROUP_CLK
         if clock_target:
             self.scan.set_scan_id(0)
@@ -341,6 +530,31 @@ class ScanBus:
     def read(self, addr: int) -> tuple[int, int]:
         """read_stuff: shift ren=1 + addr, UPDATE, toggle scan_id, CAPTURE,
         shift out. Returns (static_rdata, static_ready)."""
+        if self.settle_s > 0:
+            return self._read_stepwise(addr)
+        s, frame = self.scan, self.frame(ren=1, addr=addr)
+        c, cmd = s.board.c_value, b""
+        for step in (lambda c: s._op_shift(c, frame), s._op_update,
+                     lambda c: s._op_delay(c, self.settle_us)):
+            part, c = step(c)
+            cmd += part
+        level = s.scan_id
+        if addr >> 18 != GROUP_CLK:
+            level ^= 1
+            for step in (lambda c: s._op_scan_id(c, level),
+                         lambda c: s._op_delay(c, self.settle_us)):
+                part, c = step(c)
+                cmd += part
+        # CAPTURE, then shift the frame back in while reading the result out
+        for step in (s._op_capture, lambda c: s._op_shift(c, frame, sample=True)):
+            part, c = step(c)
+            cmd += part
+        raw = s._transfer(cmd, c, results=len(frame))
+        s.scan_id = level
+        fields = self.decode([(b >> C_DATA_OUT) & 1 for b in raw])
+        return fields["static_rdata"], fields["static_ready"]
+
+    def _read_stepwise(self, addr: int) -> tuple[int, int]:
         cmd = self.frame(ren=1, addr=addr)
         self.scan.shift_bits(cmd)
         self.scan.update()

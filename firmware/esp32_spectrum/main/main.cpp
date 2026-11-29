@@ -1,0 +1,428 @@
+// ECE598 live-audio spectrum demo, ESP32-S3.
+//
+//   core 0: INMP441 capture (audio_in.cpp)
+//   core 1: frame -> FftEngine -> bars on the ST7789 (this file)
+//
+// The FFT runs through FftEngine: ChipEngine (the ECE598 chip over the scan
+// chain, chip_scan.cpp) when bring-up passes, otherwise ReferenceEngine (the
+// fft_golden.py model on the ESP32). Bring-up runs on core 1 because the
+// dedicated-GPIO scan bundle belongs to the core that creates it.
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "driver/uart.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "sdkconfig.h"
+
+#include "audio_in.h"
+#include "chip_engine.h"
+#include "chip_scan.h"
+#include "fft_engine.h"
+#include "golden_vector.h"
+#include "lcd.h"
+#include "spectrum.h"
+
+namespace {
+
+const char *TAG = "spectrum";
+constexpr int kPoints = CONFIG_SPECTRUM_FFT_POINTS;   // real samples per frame
+#ifdef CONFIG_SPECTRUM_HALF_SIZE_FFT
+constexpr spectrum::Packing kPacking = spectrum::Packing::kHalfSize;
+#else
+constexpr spectrum::Packing kPacking = spectrum::Packing::kReal;
+#endif
+constexpr int kEnginePoints = spectrum::engine_points(kPoints, kPacking);
+static_assert(audio::kRingSamples >= 2 * kPoints, "audio ring too small");
+static_assert(kEnginePoints >= fft_ref::kMinPoints && kEnginePoints <= fft_ref::kMaxPoints,
+              "engine FFT size outside the chip's 8..1024");
+
+// Golden vector from fft_golden.py through the engine, compared bit for bit.
+// Returns the number of mismatched words, or -1 if the engine failed to run.
+int self_test(FftEngine &engine) {
+    static uint32_t data[kGoldenPoints];
+    memcpy(data, kGoldenInput, sizeof data);
+    if (!engine.run(data, kGoldenPoints, kGoldenStages))
+        return -1;
+    int bad = 0;
+    for (int i = 0; i < kGoldenPoints; i++)
+        bad += data[i] != kGoldenExpected[i];
+    return bad;
+}
+
+// Splash-screen log: one line per bring-up step, also on the serial console.
+struct Splash {
+    int scale = 1, line_h = 12, row = 0;
+    void init() {
+        scale = lcd::height() >= 170 ? 2 : 1;
+        line_h = lcd::char_h(scale) + 4;
+        lcd::clear(lcd::kBlack);
+        add("ECE598 FFT DEMO", lcd::kWhite);
+    }
+    void add(const char *text, uint16_t color) {
+        lcd::draw_text(4, 4 + row * line_h, text, color, lcd::kBlack, scale);
+        row++;
+    }
+};
+
+// Times `count` calls of fn, returns microseconds per call.
+template <typename F> float time_us(int count, F fn) {
+    const int64_t t0 = esp_timer_get_time();
+    for (int i = 0; i < count; i++)
+        fn(i);
+    return (float)(esp_timer_get_time() - t0) / count;
+}
+
+// Lower the scan step until the chip fails: integrity patterns + golden FFTs.
+void speed_sweep(ChipEngine &chip_engine) {
+    static const uint32_t kSteps[] = {200, 100, 50, 30, 20, 15, 10, 5, 0};
+    const uint32_t keep = chip::step_ns();
+    ESP_LOGI(TAG, "scan speed sweep (step = hold after every pin change, 4 steps/bit):");
+    for (uint32_t step : kSteps) {
+        chip::set_step_ns(step);
+        const int bad_patterns = chip::integrity_errors();
+        int bad_fft = 0;
+        const float fft_us = time_us(5, [&](int) { bad_fft += self_test(chip_engine) != 0; });
+        uint32_t v;
+        const float w_us = time_us(100, [&](int i) { chip::write((uint32_t)i, 0x3C00u + i); });
+        const float r_us = time_us(100, [&](int i) { chip::read((uint32_t)i, &v); });
+        const int64_t t0 = esp_timer_get_time();
+        uint8_t z[chip::kChainLength] = {};
+        for (int i = 0; i < 100; i++)
+            chip::shift(z, chip::kChainLength);
+        const float bit_ns = (float)(esp_timer_get_time() - t0) * 1000.0f / (100 * chip::kChainLength);
+        ESP_LOGI(TAG, "  step %3lu ns: %5.0f ns/bit | patterns %3d bad | 256-pt golden FFT %d/5 bad, "
+                      "%6.0f us each | write %5.1f us, read %5.1f us",
+                 (unsigned long)step, bit_ns, bad_patterns, bad_fft, fft_us, w_us, r_us);
+    }
+    chip::set_step_ns(keep);
+}
+
+ReferenceEngine s_reference;
+#ifdef CONFIG_SPECTRUM_USE_CHIP
+ChipEngine s_chip_engine;
+#endif
+
+#ifdef CONFIG_SPECTRUM_USE_CHIP
+// One timing point of the limit search: 64 random SRAM words written and read
+// back, 3 golden 256-point FFTs. Then, at safe timing, check the clock config
+// (a corrupted frame can hit it) and restore it if needed.
+void limit_point(const char *label, uint32_t shift_spin, uint32_t update_spin,
+                 uint32_t capture_spin) {
+    const uint32_t safe = (uint32_t)(200.0f / chip::ns_per_spin() + 0.5f);
+    chip::set_spins3(shift_spin, update_spin, capture_spin);
+    const float bit_ns = chip::measure_bit_ns();        // shifts zeros: safe frame for...
+    const float strobe_ns = chip::measure_strobe_ns();  // ...the UPDATE this pulses
+    static uint32_t x = 598;
+    uint32_t vals[64];
+    for (uint32_t &v : vals) {
+        x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+        v = x;
+    }
+    for (int i = 0; i < 64; i++)
+        chip::write((uint32_t)i, vals[i]);
+    int sram_bad = 0, not_ready = 0, fft_bad = 0;
+    for (int i = 0; i < 64; i++) {
+        uint32_t v = 0;
+        if (!chip::read((uint32_t)i, &v))
+            not_ready++;
+        else if (v != vals[i])
+            sram_bad++;
+    }
+    for (int k = 0; k < 3; k++)
+        fft_bad += self_test(s_chip_engine) != 0;
+    chip::set_spins(safe, safe);
+    uint32_t cfg = 0;
+    const bool ready = chip::read_clk_config(&cfg);
+    const bool clk_ok = ready && (cfg & 0x1F) == CONFIG_SPECTRUM_CHIP_CLK_CONFIG;
+    if (!clk_ok) {
+        chip::write_clk_config(CONFIG_SPECTRUM_CHIP_CLK_CONFIG);
+        chip::read_clk_config(&cfg);
+    }
+    printf("LIMIT %-7s shift %2lu update %2lu capture %2lu | %6.1f ns/bit (%5.1f ns/change) strobe %5.1f ns/change"
+           " | sram %2d/64 bad, %2d not ready | fft %d/3 bad | clock %s%s\n",
+           label, (unsigned long)shift_spin, (unsigned long)update_spin,
+           (unsigned long)capture_spin, bit_ns, bit_ns / 4,
+           strobe_ns, sram_bad, not_ready, fft_bad, clk_ok ? "ok" : "CORRUPTED -> restored",
+           (sram_bad || not_ready || fft_bad || !clk_ok) ? "  <-- FAIL" : "");
+}
+
+void limit_search() {
+    const uint32_t safe = (uint32_t)(200.0f / chip::ns_per_spin() + 0.5f);
+    printf("LIMIT ns per spin %.2f, safe spin %lu (~200 ns)\n", chip::ns_per_spin(),
+           (unsigned long)safe);
+    for (uint32_t sp = 0; sp <= 3; sp++)
+        limit_point("shift", sp, safe, safe);         // only shifting pushed
+    for (uint32_t sp = 0; sp <= 3; sp++)
+        limit_point("update", safe, sp, safe);        // only the load_chip pulse pushed
+    for (uint32_t sp = 0; sp <= 3; sp++)
+        limit_point("capture", safe, safe, sp);       // only the capture sequence pushed
+    chip::set_step_ns(CONFIG_SPECTRUM_CHIP_STEP_NS);
+}
+#endif
+
+// Chain length, scan patterns, clock config, release rst_n. Logs to splash.
+bool chip_bring_up(Splash &splash) {
+#ifdef CONFIG_SPECTRUM_USE_CHIP
+    char text[48];
+    auto fail = [&](const char *why) {
+        chip::reset_assert();
+        ESP_LOGE(TAG, "chip bring-up failed: %s", why);
+        splash.add(why, lcd::kRed);
+        return false;
+    };
+    chip::reset_assert();
+    const int len = chip::detect_length(256);
+    ESP_LOGI(TAG, "chain length %d (expect %d)", len, chip::kChainLength);
+    snprintf(text, sizeof text, "CHAIN %d", len);
+    splash.add(text, len == chip::kChainLength ? lcd::kGreen : lcd::kRed);
+    if (len != chip::kChainLength)
+        return fail("NO CHIP / BAD CHAIN");
+    const int bad = chip::integrity_errors();
+    ESP_LOGI(TAG, "scan integrity: %d bad patterns (of 199)", bad);
+    splash.add(bad ? "SCAN PATTERNS FAIL" : "SCAN PATTERNS OK", bad ? lcd::kRed : lcd::kGreen);
+    if (bad)
+        return fail("SCAN FAIL");
+    uint32_t cfg = 0;
+    chip::write_clk_config(CONFIG_SPECTRUM_CHIP_CLK_CONFIG);
+    const bool ready = chip::read_clk_config(&cfg);
+    ESP_LOGI(TAG, "clock config 0x%02X read back 0x%02lX ready=%d", CONFIG_SPECTRUM_CHIP_CLK_CONFIG,
+             (unsigned long)(cfg & 0x1F), ready);
+    snprintf(text, sizeof text, "CLK CFG 0x%02lX", (unsigned long)(cfg & 0x1F));
+    splash.add(text, (cfg & 0x1F) == CONFIG_SPECTRUM_CHIP_CLK_CONFIG ? lcd::kGreen : lcd::kRed);
+    if (!ready || (cfg & 0x1F) != CONFIG_SPECTRUM_CHIP_CLK_CONFIG)
+        return fail("CLK CFG FAIL");
+    chip::reset_release();
+    vTaskDelay(pdMS_TO_TICKS(2));
+    return true;
+#else
+    (void)splash;
+    return false;
+#endif
+}
+
+// Serial console (UART0, the board's UART port) so a host can sequence the
+// bench: the chip pins stay low until a command arrives, which lets the host
+// power VDDIO and VCORE first. Returns the engine to start the spectrum with.
+FftEngine *console(Splash &splash) {
+    uart_driver_install(UART_NUM_0, 1024, 0, 0, nullptr, 0);
+    splash.add("WAITING FOR HOST", lcd::kYellow);
+    printf("\nREADY commands: wiring | bringup | sweep | limit | point <shift> <update> <capture> | drive <0-3> | start | ref | reset\n");
+    bool chip_ok = false;
+    char line[64];
+    size_t len = 0;
+    for (;;) {
+        uint8_t ch;
+        if (uart_read_bytes(UART_NUM_0, &ch, 1, pdMS_TO_TICKS(100)) != 1)
+            continue;
+        if (ch != '\n' && ch != '\r') {
+            if (len < sizeof line - 1)
+                line[len++] = (char)ch;
+            continue;
+        }
+        if (!len)
+            continue;
+        line[len] = 0;
+        len = 0;
+        printf("CMD %s\n", line);
+#ifdef CONFIG_SPECTRUM_USE_CHIP
+        if (!strcmp(line, "wiring")) {
+            const chip::WiringResult r = chip::wiring_pattern();
+            printf("WIRING marker_first=%d marker_ones=%d clk_ready=%d clk_readback=0x%02lX "
+                   "slow_clk_edges=%d\n", r.marker_first, r.marker_ones, r.clk_ready,
+                   (unsigned long)r.clk_readback, r.slow_clk_edges);
+        } else if (!strcmp(line, "bringup")) {
+            chip_ok = chip_bring_up(splash);
+            printf("BRINGUP %s\n", chip_ok ? "OK" : "FAIL");
+        } else if (!strcmp(line, "sweep")) {
+            if (!chip_ok)
+                printf("SWEEP needs a successful bringup first\n");
+            else
+                speed_sweep(s_chip_engine);
+            printf("SWEEP done\n");
+        } else if (!strcmp(line, "limit")) {
+            if (!chip_ok)
+                printf("LIMIT needs a successful bringup first\n");
+            else
+                limit_search();
+        } else if (!strncmp(line, "spins ", 6)) {
+            unsigned a = 0, b = 0;
+            if (sscanf(line + 6, "%u %u", &a, &b) == 2) {
+                chip::set_spins(a, b);
+                printf("SPINS shift %u strobe %u (%.1f ns/bit)\n", a, b, chip::measure_bit_ns());
+            }
+        } else if (!strncmp(line, "drive ", 6)) {
+            const int cap = atoi(line + 6);
+            if (cap >= 0 && cap <= 3) {
+                chip::set_drive(cap);
+                printf("DRIVE %d\n", cap);
+            }
+        } else if (!strncmp(line, "point ", 6)) {
+            unsigned a = 0, b = 0, d = 0;
+            if (chip_ok && sscanf(line + 6, "%u %u %u", &a, &b, &d) == 3)
+                limit_point("point", a, b, d);
+        } else if (!strcmp(line, "start")) {
+            if (chip_ok)
+                return &s_chip_engine;
+            printf("START: chip not brought up, using the reference engine\n");
+            return &s_reference;
+        } else if (!strcmp(line, "reset")) {
+            chip::reset_assert();
+            chip_ok = false;
+            printf("RESET rst_n asserted\n");
+        } else
+#endif
+        if (!strcmp(line, "ref")) {
+            return &s_reference;
+        } else {
+            printf("unknown command\n");
+        }
+        printf("READY\n");
+    }
+}
+
+void spectrum_task(void *) {
+    Splash splash;
+    splash.init();
+#ifdef CONFIG_SPECTRUM_USE_CHIP
+    chip::init(CONFIG_SPECTRUM_CHIP_STEP_NS, CONFIG_SPECTRUM_CHIP_SETTLE_US);
+#endif
+#ifdef CONFIG_SPECTRUM_WAIT_FOR_HOST
+    FftEngine *engine_ptr = console(splash);
+#else
+    FftEngine *engine_ptr = chip_bring_up(splash) ? static_cast<FftEngine *>(&s_chip_engine)
+                                                  : static_cast<FftEngine *>(&s_reference);
+#ifdef CONFIG_SPECTRUM_CHIP_SWEEP
+    if (engine_ptr == &s_chip_engine)
+        speed_sweep(s_chip_engine);
+#endif
+#endif
+    FftEngine &engine = *engine_ptr;
+    {
+        char text[48];
+        snprintf(text, sizeof text, "ENGINE %s", engine.name());
+        splash.add(text, lcd::kWhite);
+        const int64_t t0 = esp_timer_get_time();
+        const int bad = self_test(engine);
+        const int64_t us = esp_timer_get_time() - t0;
+        if (bad == 0) {
+            ESP_LOGI(TAG, "self-test PASS: %s matches fft_golden.py (%d points, %lld us)",
+                     engine.name(), kGoldenPoints, us);
+            splash.add("SELF-TEST PASS", lcd::kGreen);
+        } else {
+            ESP_LOGE(TAG, "self-test FAIL: %d/%d words differ from fft_golden.py", bad,
+                     kGoldenPoints);
+            snprintf(text, sizeof text, "SELF-TEST FAIL %d", bad);
+            splash.add(text, lcd::kRed);
+        }
+        vTaskDelay(pdMS_TO_TICKS(1500));
+    }
+
+    const int stages = fft_ref::log2_points(kEnginePoints);
+    static float samples[kPoints];
+    static uint32_t words[kEnginePoints];
+    float db[spectrum::kMaxBars];
+
+    spectrum::Analyzer analyzer;
+    analyzer.init(kPoints, CONFIG_SPECTRUM_SAMPLE_RATE, CONFIG_SPECTRUM_BARS,
+                  (float)CONFIG_SPECTRUM_F_MIN, kPacking);
+    ESP_LOGI(TAG, "%d-sample frames -> %d-point %s FFT", kPoints, kEnginePoints,
+             kPacking == spectrum::Packing::kHalfSize ? "half-size packed" : "real-input");
+    spectrum::View view;
+    view.init(analyzer, (float)CONFIG_SPECTRUM_DB_FLOOR, (float)CONFIG_SPECTRUM_DB_CEIL);
+    view.status("WAITING FOR MIC");
+
+    uint32_t used = 0;                         // audio::total_samples() at last frame
+    int64_t last_frame = esp_timer_get_time(), window_start = last_frame;
+    int frames = 0, failures = 0;
+    int64_t prep_us = 0, fft_us = 0, draw_us = 0;
+    float input_peak = 0;
+    int64_t last_clock_check = 0;
+    int clock_restores = 0;
+
+    for (;;) {
+        // New frame every n/2 samples (50% overlap); nothing to do until then.
+        const uint32_t total = audio::total_samples();
+        if (total - used < (uint32_t)kPoints / 2 || !audio::latest(samples, kPoints)) {
+            vTaskDelay(1);
+            continue;
+        }
+        used = total;
+
+        const int64_t t0 = esp_timer_get_time();
+        const spectrum::Prepared p = spectrum::prepare(samples, words, kPoints, kPacking);
+        const int64_t t1 = esp_timer_get_time();
+        const bool ok = engine.run(words, kEnginePoints, stages);
+        const int64_t t2 = esp_timer_get_time();
+        if (ok) {
+            analyzer.levels(words, p, db);
+            view.draw(db, (float)(t2 - last_frame) * 1e-6f);
+        } else {
+            failures++;
+        }
+#ifdef CONFIG_SPECTRUM_USE_CHIP
+        // Clock-config watchdog: once a second, or after a failed frame. A rare
+        // upset (ground bounce on load_chip with scan_id = 1) can rewrite the
+        // level-sensitive clock latch; everything then fails at the wrong clock.
+        if (&engine == &s_chip_engine &&
+            (!ok || esp_timer_get_time() - last_clock_check >= 1000000)) {
+            uint32_t cfg = 0;
+            const bool ready = chip::read_clk_config(&cfg);
+            if (!ready || (cfg & 0x1F) != CONFIG_SPECTRUM_CHIP_CLK_CONFIG) {
+                chip::write_clk_config(CONFIG_SPECTRUM_CHIP_CLK_CONFIG);
+                clock_restores++;
+                ESP_LOGW(TAG, "clock config was 0x%02lX (ready=%d): restored 0x%02X (%d so far)",
+                         (unsigned long)(cfg & 0x1F), ready, CONFIG_SPECTRUM_CHIP_CLK_CONFIG,
+                         clock_restores);
+            }
+            last_clock_check = esp_timer_get_time();
+        }
+#endif
+        const int64_t t3 = esp_timer_get_time();
+        last_frame = t2;
+
+        frames++;
+        prep_us += t1 - t0;
+        fft_us += t2 - t1;
+        draw_us += t3 - t2;
+        if (p.peak > input_peak)
+            input_peak = p.peak;
+
+        if (t3 - window_start >= 1000000) {
+            const float secs = (float)(t3 - window_start) * 1e-6f;
+            const float fps = frames / secs;
+            const float fft_ms = fft_us / 1000.0f / frames;
+            const float peak_db = input_peak > 0 ? 20.0f * log10f(input_peak) : -200.0f;
+            char line[64];
+            if (input_peak == 0)
+                snprintf(line, sizeof line, "%s NO SIGNAL - CHECK MIC", engine.name());
+            else if (failures)
+                snprintf(line, sizeof line, "%s %d FFT FAILED", engine.name(), failures);
+            else
+                snprintf(line, sizeof line, "%s %dPT %.0fFPS FFT %.1fMS", engine.name(),
+                         kEnginePoints, fps, fft_ms);
+            view.status(line);
+            ESP_LOGI(TAG, "%s: %.1f fps | prep %lld us, fft %lld us, draw %lld us | "
+                          "input peak %.1f dBFS | %d failed | %d clock restores",
+                     engine.name(), fps, prep_us / frames, fft_us / frames, draw_us / frames,
+                     peak_db, failures, clock_restores);
+            frames = failures = 0;
+            prep_us = fft_us = draw_us = 0;
+            input_peak = 0;
+            window_start = t3;
+        }
+    }
+}
+
+}  // namespace
+
+extern "C" void app_main(void) {
+    chip::init_pins_low();          // pads are not fail-safe: every chip pin low first
+    lcd::init();
+    audio::start();
+    xTaskCreatePinnedToCore(spectrum_task, "spectrum", 8192, nullptr, 5, nullptr, 1);
+}

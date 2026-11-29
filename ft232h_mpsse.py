@@ -68,20 +68,29 @@ MAX_WRITE_CHUNK = 4096
 # ftd2xx device-type code of the FT232H (FT_DEVICE_232H).
 FT232H_TYPE = 8
 
+# Platforms where D2XX can return blank metadata. Seen on macOS, and on Linux
+# with an FT232H whose EEPROM is blank (no manufacturer/product/serial
+# strings): FT_GetDeviceInfo() then fails even though FT_Open/read/write work.
+# Windows keeps the plain ftd2xx path.
+_METADATA_WORKAROUND = sys.platform != "win32"
 
-def _open_ftdi_index(index: int):
-    """Open an FTDI device by index, with a macOS metadata workaround.
 
-    On Windows, use the normal ftd2xx.open() path.
+def _open_ftdi_index(index: int, metadata_missing: bool = False):
+    """Open an FTDI device by index, with a metadata workaround.
 
-    On macOS, ftd2xx 1.3.8 constructs an FTD2XX object by calling
-    FT_GetDeviceInfo(). On some Apple-silicon/D2XX combinations that
-    metadata call fails even though FT_Open/read/write work correctly.
-    Bypass only that constructor step on macOS.
+    On Windows, and on Linux when D2XX returned normal metadata, use the
+    normal ftd2xx.open() path.
+
+    ftd2xx 1.3.8 constructs an FTD2XX object by calling FT_GetDeviceInfo().
+    That metadata call fails on some macOS/D2XX combinations, and on Linux
+    when the FT232H EEPROM is blank, even though FT_Open/read/write work
+    correctly. Bypass only that constructor step: always on macOS (as
+    before), and on Linux only when `metadata_missing`.
     """
     import ftd2xx
 
-    if sys.platform != "darwin":
+    bypass = sys.platform == "darwin" or (_METADATA_WORKAROUND and metadata_missing)
+    if not bypass:
         return ftd2xx.open(index)
 
     import ctypes as c
@@ -95,7 +104,7 @@ def _open_ftdi_index(index: int):
     )
 
     # Construct the normal ftd2xx FTD2XX object without calling __init__,
-    # because __init__ calls FT_GetDeviceInfo() on macOS.
+    # because __init__ calls FT_GetDeviceInfo(), which is what fails.
     dev = object.__new__(impl.FTD2XX)
     dev.handle = handle
     dev.status = 1
@@ -114,9 +123,9 @@ def list_ftdi_devices() -> list[dict]:
             info = ftd2xx.getDeviceInfoDetail(i, update=False)
 
         except ftd2xx.DeviceError:
-            # On affected macOS/D2XX combinations, enumeration succeeds
+            # On affected macOS/Linux setups, enumeration succeeds
             # but the metadata query can fail.
-            if sys.platform != "darwin":
+            if not _METADATA_WORKAROUND:
                 raise
 
             info = {
@@ -155,7 +164,8 @@ def find_ft232h(serial: str | None = None) -> tuple[int, str]:
 
     Normally the FT232H is selected by D2XX chip type.
 
-    On macOS, if D2XX returns blank device metadata:
+    On macOS/Linux, if D2XX returns blank device metadata (for example
+    an FT232H with a blank EEPROM):
       - one connected FTDI device -> use it
       - multiple connected FTDI devices -> require FT232H_INDEX
     """
@@ -164,15 +174,14 @@ def find_ft232h(serial: str | None = None) -> tuple[int, str]:
 
     devices = list_ftdi_devices()
 
-    # macOS fallback for the metadata issue observed with D2XX.
-    #
-    # Only use this path when ALL device metadata is unusable.
+    # Fallback for the blank-metadata issue (macOS, or Linux with a blank
+    # FT232H EEPROM). Only used when ALL device metadata is unusable.
     # If metadata works normally, use the normal FT232H detection below.
-    if sys.platform == "darwin" and _metadata_missing(devices):
+    if _METADATA_WORKAROUND and _metadata_missing(devices):
 
         if serial is not None:
             raise FT232HError(
-                "D2XX found the FTDI device(s) on macOS but did not "
+                "D2XX found the FTDI device(s) but did not "
                 "return serial/type metadata, so FT232H_SERIAL cannot "
                 "be used. Disconnect other FTDI devices or set "
                 "FT232H_INDEX instead."
@@ -196,13 +205,12 @@ def find_ft232h(serial: str | None = None) -> tuple[int, str]:
 
             return index, ""
 
-        # Safe automatic case for your current Mac setup:
-        # exactly one FTDI device is connected.
+        # Safe automatic case: exactly one FTDI device is connected.
         if len(devices) == 1:
             return devices[0]["index"], ""
 
         raise FT232HError(
-            f"D2XX sees {len(devices)} FTDI devices on macOS, "
+            f"D2XX sees {len(devices)} FTDI devices, "
             "but returned no usable type/serial metadata. "
             "Disconnect the other FTDI devices or set "
             "FT232H_INDEX to the correct D2XX index."
@@ -270,7 +278,8 @@ class FT232H_MPSSE:
             ft_id, found_serial = find_ft232h(serial)
             self._log(f"found FT232H serial {found_serial!r} at index {ft_id}")
         self._log(f"opening ftd2xx device index {ft_id}")
-        self.dev = _open_ftdi_index(ft_id)
+        self.dev = _open_ftdi_index(
+            ft_id, metadata_missing=_metadata_missing(list_ftdi_devices()))
         self._configure_usb()
         self._enter_mpsse()
         self._sync_mpsse()
@@ -342,7 +351,14 @@ class FT232H_MPSSE:
         actual = 12e6 / ((1 + divisor) * 2)
         self._log(f"clock divisor {divisor} -> TCK {actual:.0f} Hz")
         self.clock_hz = actual
+        # 12 MHz base + this divisor: lets a caller restore TCK after briefly
+        # switching the engine clock (ece598_scan.py's fast GPIO transfers).
+        self._clock_cmd = bytes([0x8B, 0x86, divisor & 0xFF, divisor >> 8])
         return actual
+
+    def clock_command(self) -> bytes:
+        """MPSSE bytes that restore the clock last set by set_clock_hz()."""
+        return self._clock_cmd
 
     def clock_cycles(self, n: int) -> None:
         """Emit exactly `n` TCK pulses on ADBUS0, with no data transfer.
