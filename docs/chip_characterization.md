@@ -5,7 +5,8 @@ at 200 MHz in the SS corner with +0.238 ns setup slack (an SS limit of about
 210 MHz). Conditions:
 
 - **Supplies:** VDDIO 3.3 V; VCORE 0.65–1.40 V (EDU36311A CH2; 1.40 V is the
-  reviewed maximum). Room temperature.
+  reviewed maximum). CH2 current limit 140 mA, raised to 300 mA for the
+  re-check in section 4. Room temperature.
 - **Driver:** the ESP32-S3 scan driver (`firmware/esp32_spectrum`): full-speed
   scan (161 ns/bit), pad drive 0, 5 µs settle.
 - **Clock:** the chip's own ring oscillator, set by `static_config_clk`
@@ -35,6 +36,17 @@ at 200 MHz in the SS corner with +0.238 ns setup slack (an SS limit of about
   at 1.20 V in an earlier run, once its logic had failed).
 - **Current:** the core current was read from the supply right after each
   test, with the chip running and the FFT block idle.
+
+## Shmoo plot
+
+![Shmoo: VCORE vs chip clock, pass / marginal / fail](shmoo.png)
+
+Each point is one clock config at one VCORE: green ● pass, amber ▲ marginal
+(with its bad-run count), red ✕ fail. The grey lines link one config across
+VCORE; the ring oscillator speeds up with voltage. Where a 33-run re-test
+exists, its verdict replaces the 16-run sweep result. The overvoltage points
+use the 300 mA re-test (section 4). Regenerate with
+`.venv/bin/python tools/plot_shmoo.py`, which needs matplotlib.
 
 ## 1. Chip clock (MHz) vs VCORE, all configs
 
@@ -137,6 +149,36 @@ MARGINAL means bad in up to a third of the runs. At 1.00 V, 0x05 gave one
 bad 1024-point run (113 words) in the sweep and 0 in 33 here: 1 bad run in
 74 across all of today's runs at that point. That might be a real margin
 edge or a wiring upset; the two can't be told apart from these data.
+
+## 4. Current-limit check (overvoltage, 300 mA)
+
+The supply reports current averaged over tens of milliseconds, while the
+FFT's current spikes last microseconds. To rule out the 140 mA limit, the
+failing and marginal overvoltage points were re-tested with the CH2 limit
+raised to 300 mA (33 runs each):
+
+| VCORE | cfg | clock | 140 mA limit | 300 mA limit (33 runs) | SRAM | avg VCORE current |
+|---|---|---|---|---|---|---|
+| 1.25 V | 0x03 | 377.4 MHz | 16/16 bad | **33/33 FAIL** | OK | 56.3 mA |
+| 1.25 V | 0x04 | 401.6 MHz | 16/16 bad | **33/33 FAIL** | 974 bad | 60.6 mA |
+| 1.25 V | 0x02 | 449.0 MHz | 16/16 bad | **33/33 FAIL** (timeouts) | 1024 not ready | 41.1 mA |
+| 1.30 V | 0x03 | 403.8 MHz | 21/33 bad (FAIL) | **21/33 FAIL** | OK | 62.4 mA |
+| 1.30 V | 0x04 | 430.3 MHz | 16/16 bad | **33/33 FAIL** | 992 bad | 67.3 mA |
+| 1.30 V | 0x02 | 480.5 MHz | 16/16 bad | **33/33 FAIL** (timeouts) | 1024 not ready | 45.6 mA |
+| 1.35 V | 0x03 | 429.5 MHz | 6/33 bad (MARGINAL) | **1/33 MARGINAL** | OK | 68.7 mA |
+| 1.35 V | 0x04 | 458.2 MHz | 16/16 bad | **33/33 FAIL** (timeouts) | 1024 bad | 72.8 mA |
+| 1.35 V | 0x02 | 511.1 MHz | 16/16 bad | **33/33 FAIL** (timeouts) | 1024 not ready | 50.4 mA |
+| 1.40 V | 0x03 | 454.3 MHz | 1/33 bad (MARGINAL) | **2/33 MARGINAL** | OK | 75.3 mA |
+| 1.40 V | 0x04 | 485.2 MHz | 16/16 bad | **33/33 FAIL** (timeouts) | 1024 bad | 79.6 mA |
+| 1.40 V | 0x02 | 540.5 MHz | 16/16 bad | **33/33 FAIL** (timeouts) | 1024 not ready | 55.1 mA |
+
+The failure modes are the same at both limits. 0x03 at 1.30 V is 21/33 bad
+both times, and 0x04 and 0x02 fail identically. The 1.35 V and 1.40 V
+changes (6 → 1 and 1 → 2 of 33) are within the run-to-run spread of
+marginal points. The averaged current never exceeded 80 mA. Microsecond
+spikes are supplied by on-board decoupling, below the supply's
+current-limit response time. **The overvoltage failures are timing
+limits, not supply current.**
 
 ## Findings
 
