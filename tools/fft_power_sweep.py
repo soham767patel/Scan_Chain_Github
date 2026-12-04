@@ -32,17 +32,18 @@ VCORE_V = 1.2
 def setup_scope(tscale: float) -> None:
     for c in [":TIMebase:MODE MAIN", f":TIMebase:SCALe {tscale}", ":TIMebase:REFerence LEFT",
               ":TIMebase:POSition 0", ":TRIGger:MODE EDGE", ":TRIGger:EDGE:SOURce EXTernal",
-              ":TRIGger:EDGE:SLOPe POSitive", ":TRIGger:EDGE:LEVel 1.6", ":TRIGger:SWEep NORMal",
+              ":TRIGger:EDGE:SLOPe POSitive", ":TRIGger:EDGE:LEVel 2.5", ":TRIGger:SWEep NORMal",
               ":ACQuire:TYPE HRESolution", ":FUNCtion:OPERation SUBTract",
               ":FUNCtion:SOURce1 CHANnel2", ":FUNCtion:SOURce2 CHANnel1",
               ":FUNCtion:DISPlay 1", ":FUNCtion:SCALe 10E-3", ":FUNCtion:OFFSet 30E-3"]:
         scope.q(c)
 
 
-def run_once(points: int, seed: int) -> bool:
-    """Run the FFT test; arm the scope at READY. True if the test passed."""
+def run_once(points: int, seed: int, extra: tuple = ()) -> bool:
+    """Run the FFT test; arm the scope at READY. True if the test passed.
+    extra: more test_joe_fft.py arguments, e.g. ("--input", f, "--expected", g)."""
     p = subprocess.Popen([sys.executable, "-u", str(ROOT / "tests/test_joe_fft.py"), "--wait",
-                          "--points", str(points), "--seed", str(seed)],
+                          "--points", str(points), "--seed", str(seed), *map(str, extra)],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     passed = False
     for line in p.stdout:
@@ -66,6 +67,40 @@ def channels() -> tuple[list[float], list[float], list[float]]:
     if len(t1) != len(t2):
         raise RuntimeError("CH1/CH2 record lengths differ")
     return t1, c1, c2
+
+
+def onset_us(t, i) -> float | None:
+    """When the start step (25 -> 40 mA) begins, in us from the trigger.
+
+    The start commit always steps the current up, so a capture whose step is
+    not at t = 0 triggered on something else (ground bounce on the EXT input
+    during the scan write was seen 8-60 us early with a 1.6 V level).  The
+    board decap's ~2.2 us two-pole low-pass delays the visible rise, so the
+    threshold is small (+2 mA) and the onset is allowed up to +2.5 us."""
+    dt = t[1] - t[0]
+    n = max(1, round(1e-6 / dt))
+    pre = statistics.mean(x for tt, x in zip(t, i) if tt < -1e-6)
+    for k in range(0, len(i) - n, max(1, n // 10)):
+        if statistics.mean(i[k:k + n]) > pre + 2e-3:
+            return t[k] * 1e6
+    return None
+
+
+def capture_checked(points: int, seed: int, extra: tuple = (), tries: int = 3):
+    """run_once + channels, retried until the step starts at the trigger.
+    Returns (passed, t, c1, c2, i, attempts) or None if every try failed."""
+    for attempt in range(1, tries + 1):
+        ok = run_once(points, seed, extra)
+        if scope.q(":TER?") != "+1":
+            print(f"    no trigger (attempt {attempt})", flush=True)
+            continue
+        t, c1, c2 = channels()
+        i = [(b - a) / SHUNT_OHM for a, b in zip(c1, c2)]
+        on = onset_us(t, i)
+        if on is not None and -1.0 <= on <= 2.5:
+            return ok, t, c1, c2, i, attempt
+        print(f"    false trigger: step at {on} us, retrying (attempt {attempt})", flush=True)
+    return None
 
 
 def analyze(t, i) -> dict:
@@ -168,15 +203,14 @@ def main() -> int:
     for pts in args.points:
         runs = []
         for rep in range(args.reps):
-            ok = run_once(pts, args.seed)
-            if scope.q(":TER?") != "+1":
-                print(f"{pts:5d} pt rep {rep}: no trigger")
+            got = capture_checked(pts, args.seed)
+            if got is None:
+                print(f"{pts:5d} pt rep {rep}: no good capture")
                 continue
-            if rep == 0:      # before any waveform query, so no on-screen query message
+            ok, t, c1, c2, i, _ = got
+            if rep == 0:
                 scope.q("*CLS")
                 scope.screenshot(str(args.out / f"fft_{pts:04d}pt_scope.png"))
-            t, c1, c2 = channels()
-            i = [(b - a) / SHUNT_OHM for a, b in zip(c1, c2)]
             r = analyze(t, i) | {"passed": ok}
             runs.append(r)
             if rep == 0:

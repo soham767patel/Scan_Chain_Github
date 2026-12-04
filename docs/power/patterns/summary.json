@@ -1,0 +1,243 @@
+{
+  "meta": {
+    "date": "2026-12-03 21:01",
+    "points": 512,
+    "clock_config": "0x05",
+    "settled_mA": 39.75664432639992,
+    "two_pole_fit": {
+      "tau1_us": 2.2500000000000018,
+      "tau2_us": 2.15,
+      "t0_us": -0.10000000000000003,
+      "rms_mA": 0.23562986450616688,
+      "from_mA": 25.113403854514942,
+      "to_mA": 39.781117586206825
+    },
+    "window_us": [
+      -0.10695219999999939,
+      2.9970478
+    ],
+    "note": "energy = median over runs of area(I - settled) minus the same-session 8 pt step; avg = settled level + mean reconstructed burst over the random pattern's compute window"
+  },
+  "patterns": {
+    "zeros": {
+      "description": "all inputs 0",
+      "passed": true,
+      "runs": 3,
+      "burst_charge_nC": 53.47697824000525,
+      "burst_energy_nJ": 64.1723738880063,
+      "charge_runs_nC": [
+        53.47697824000525,
+        53.47636565333879,
+        54.942744986671855
+      ],
+      "avg_current_mA": 55.65040850801442,
+      "avg_power_mW": 66.78049020961731,
+      "avg_runs_mA": [
+        55.65236475737378,
+        55.19436417979384,
+        55.65040850801442
+      ],
+      "energy_vs_random_pct": -61.75130703955731
+    },
+    "ones": {
+      "description": "x = 1 + 0j: DC only (bin 0 = 512)",
+      "passed": true,
+      "runs": 3,
+      "burst_charge_nC": 57.74594157333936,
+      "burst_energy_nJ": 69.29512988800722,
+      "charge_runs_nC": [
+        58.26694653333874,
+        56.70071557333876,
+        57.74594157333936
+      ],
+      "avg_current_mA": 55.67800989750031,
+      "avg_power_mW": 66.81361187700037,
+      "avg_runs_mA": [
+        55.67800989750031,
+        55.60989339002817,
+        56.23442137521891
+      ],
+      "energy_vs_random_pct": -58.69798815038464
+    },
+    "alt_pm1": {
+      "description": "x = +1, -1, ...: Nyquist bin only",
+      "passed": true,
+      "runs": 3,
+      "burst_charge_nC": 56.48110325333888,
+      "burst_energy_nJ": 67.77732390400665,
+      "charge_runs_nC": [
+        53.3559923733386,
+        57.89709733333866,
+        56.48110325333888
+      ],
+      "avg_current_mA": 55.67933984859591,
+      "avg_power_mW": 66.81520781831509,
+      "avg_runs_mA": [
+        55.67933984859591,
+        55.567384584916695,
+        55.969189710650234
+      ],
+      "energy_vs_random_pct": -59.6026468304091
+    },
+    "alt_bits": {
+      "description": "words alternate 0xAAAAAAAA / 0x55555555 (-0.0548 / 85.3)",
+      "passed": true,
+      "runs": 3,
+      "burst_charge_nC": 57.151885653338645,
+      "burst_energy_nJ": 68.58226278400637,
+      "charge_runs_nC": [
+        57.151885653338645,
+        55.86070610667239,
+        58.44046170667224
+      ],
+      "avg_current_mA": 55.95957063470673,
+      "avg_power_mW": 67.15148476164808,
+      "avg_runs_mA": [
+        56.365247727210985,
+        55.62502100319853,
+        55.95957063470673
+      ],
+      "energy_vs_random_pct": -59.12287869643353
+    },
+    "random": {
+      "description": "uniform +-1 real and imag (seed 1, as in the size sweep)",
+      "passed": true,
+      "runs": 3,
+      "burst_charge_nC": 139.81387101334903,
+      "burst_energy_nJ": 167.77664521601884,
+      "charge_runs_nC": [
+        139.81387101334903,
+        141.88089157334946,
+        137.6514400800158
+      ],
+      "avg_current_mA": 76.7910768971691,
+      "avg_power_mW": 92.14929227660292,
+      "avg_runs_mA": [
+        76.7910768971691,
+        76.30061435657043,
+        77.2572127824217
+      ],
+      "energy_vs_random_pct": 0.0
+    },
+    "random_large": {
+      "description": "uniform +-100 real and imag",
+      "passed": true,
+      "runs": 3,
+      "burst_charge_nC": 139.36193520001584,
+      "burst_energy_nJ": 167.234322240019,
+      "charge_runs_nC": [
+        139.36193520001584,
+        141.81748885334878,
+        135.7498179200152
+      ],
+      "avg_current_mA": 76.60888452203729,
+      "avg_power_mW": 91.93066142644476,
+      "avg_runs_mA": [
+        76.47276116911218,
+        76.76453389657023,
+        76.60888452203729
+      ],
+      "energy_vs_random_pct": -0.3232410418634757
+    },
+    "random_bits": {
+      "description": "random sign, mantissa and exponent, |x| < 128",
+      "passed": true,
+      "runs": 3,
+      "burst_charge_nC": 134.54914805334897,
+      "burst_energy_nJ": 161.45897766401876,
+      "charge_runs_nC": [
+        134.54914805334897,
+        133.84482653334877,
+        139.20955426668274
+      ],
+      "avg_current_mA": 76.37608943342562,
+      "avg_power_mW": 91.65130732011075,
+      "avg_runs_mA": [
+        76.37608943342562,
+        76.40535667430177,
+        76.31338546969815
+      ],
+      "energy_vs_random_pct": -3.765522635087759
+    },
+    "impulse": {
+      "description": "x = delta[0]: all ones after the FFT (flat spectrum)",
+      "passed": true,
+      "runs": 3,
+      "burst_charge_nC": 55.8732641333388,
+      "burst_energy_nJ": 67.04791696000656,
+      "charge_runs_nC": [
+        56.63317789333865,
+        55.8732641333388,
+        54.71118722667205
+      ],
+      "avg_current_mA": 55.76163151458783,
+      "avg_power_mW": 66.9139578175054,
+      "avg_runs_mA": [
+        55.76163151458783,
+        55.721098581982794,
+        55.879457623992195
+      ],
+      "energy_vs_random_pct": -60.037395625785805
+    },
+    "tone_1": {
+      "description": "x = exp(j 2 pi n / 512): bin 1 only",
+      "passed": true,
+      "runs": 3,
+      "burst_charge_nC": 65.61568933333993,
+      "burst_energy_nJ": 78.73882720000792,
+      "charge_runs_nC": [
+        65.61568933333993,
+        66.07436360000659,
+        64.97890549334024
+      ],
+      "avg_current_mA": 58.58723901458355,
+      "avg_power_mW": 70.30468681750025,
+      "avg_runs_mA": [
+        58.91664092871053,
+        58.58723901458355,
+        58.30533302071686
+      ],
+      "energy_vs_random_pct": -53.06925639225371
+    },
+    "tone_37": {
+      "description": "x = exp(j 2 pi 37 n / 512): bin 37 only",
+      "passed": true,
+      "runs": 3,
+      "burst_charge_nC": 74.81873197334038,
+      "burst_energy_nJ": 89.78247836800846,
+      "charge_runs_nC": [
+        74.81873197334038,
+        76.66522133334053,
+        72.84543717334066
+      ],
+      "avg_current_mA": 60.2200923239734,
+      "avg_power_mW": 72.26411078876806,
+      "avg_runs_mA": [
+        60.27930695999334,
+        60.2200923239734,
+        59.27395136840598
+      ],
+      "energy_vs_random_pct": -46.48690331576836
+    },
+    "flat_rand_phase": {
+      "description": "IFFT of unit-magnitude random-phase spectrum, scaled to max 1: every output bin the same size",
+      "passed": true,
+      "runs": 3,
+      "burst_charge_nC": 138.34672594668206,
+      "burst_energy_nJ": 166.01607113601847,
+      "charge_runs_nC": [
+        140.81299986668242,
+        138.34672594668206,
+        135.08301733334852
+      ],
+      "avg_current_mA": 76.61019879306976,
+      "avg_power_mW": 91.9322385516837,
+      "avg_runs_mA": [
+        76.01722462518981,
+        76.61019879306976,
+        77.0114576386888
+      ],
+      "energy_vs_random_pct": -1.0493558729426034
+    }
+  }
+}

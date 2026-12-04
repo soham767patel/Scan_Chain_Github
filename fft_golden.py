@@ -2,11 +2,20 @@
 
 Real occupies bits 31:16, imaginary bits 15:0. Results stay in raw SRAM
 order (bit-reversed frequency order for a complete FFT). No output tolerance.
+
+FLUSH_SUBNORMALS = True matches the AMD floating-point IP (denormals become
+signed zero). The taped-out chip keeps subnormals (gradual underflow):
+measured 2026-12-03, a 512 pt tone input differs in 46 words from the
+flushing model and in none with FLUSH_SUBNORMALS = False, at 23.5 and
+276 MHz alike. Random +-1 vectors almost never produce subnormals, so either
+setting passes them.
 """
 import math
 import random
 import struct
 from pathlib import Path
+
+FLUSH_SUBNORMALS = True   # False = the chip's behaviour (see the docstring)
 
 
 def bits(value):
@@ -23,7 +32,7 @@ def half(raw):
 def quantize(value):
     raw = bits(value)
     # AMD floating-point IP treats denormal operands/results as signed zero.
-    if raw & 0x7c00 == 0:
+    if FLUSH_SUBNORMALS and raw & 0x7c00 == 0:
         raw &= 0x8000
     return half(raw)
 
