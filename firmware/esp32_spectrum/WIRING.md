@@ -87,9 +87,17 @@ can move them together.
   `rst_n` (a weak backup; it may not beat the on-die pull-up). `rst_n` is
   still undriven during the ROM boot and while esptool is flashing, so flash
   with the chip unpowered, or accept that the chip runs briefly.
-- The pads are not fail-safe (main README, section 5). Power-up: ESP32 on USB
-  first (firmware drives every chip pin low at boot), then VDDIO, then VCORE.
-  Power-down is the reverse: `rst_n` low, VCORE off, VDDIO off, then USB.
+- The pads are not fail-safe (main README, section 5). Standalone use:
+  1. **Power-up:** ESP32 on USB first (every chip pin is driven low at boot),
+     then VDDIO, then VCORE. The firmware starts the demo on its own once
+     it detects the chip powered.
+  2. **Power-down:** press the ESP32's **BOOT** button (or send `stop`). The
+     screen shows "SAFE TO POWER OFF" with the chip parked (`rst_n` low, all
+     pins low). Then VCORE off, VDDIO off, then USB.
+- **Chip power detection:** the ESP32 briefly releases `rst_n` with its weak
+  pull-down. The chip's on-die `rst_n` pull-up only works with **both**
+  VDDIO and VCORE up (measured 2026-11-29: VDDIO alone reads 0), so nothing
+  is ever driven high into a chip that is unpowered or half powered.
 
 ## Pins to avoid on this board
 

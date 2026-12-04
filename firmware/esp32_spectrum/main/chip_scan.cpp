@@ -197,6 +197,25 @@ void set_drive(int cap) {
 }
 
 void reset_assert() { gpio_set_level((gpio_num_t)kRstN, 0); }
+
+int rst_n_probe(bool pulldown) {
+    const gpio_num_t pin = (gpio_num_t)kRstN;
+    gpio_set_pull_mode(pin, pulldown ? GPIO_PULLDOWN_ONLY : GPIO_FLOATING);
+    gpio_set_direction(pin, GPIO_MODE_INPUT);
+    esp_rom_delay_us(200);                   // ~10 pF * 45 kOhm settles in a few us
+    const int level = gpio_get_level(pin);
+    gpio_set_level(pin, 0);
+    gpio_set_direction(pin, GPIO_MODE_OUTPUT);
+    gpio_set_pull_mode(pin, GPIO_PULLDOWN_ONLY); // keep the weak backup pull-down
+    return level;
+}
+
+void park() {
+    put(0);                                  // phi, phi_bar, data_in, loads, scan_id
+    reset_assert();
+    gpio_set_level((gpio_num_t)kClkI, 0);
+    gpio_set_level((gpio_num_t)kBypass, 0);
+}
 void reset_release() { gpio_set_level((gpio_num_t)kRstN, 1); }
 int slow_clk_level() { return gpio_get_level((gpio_num_t)kSlowClk); }
 int data_out() { return sample_dout(); }

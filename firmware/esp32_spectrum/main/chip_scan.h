@@ -37,6 +37,13 @@ float measure_bit_ns();      // CPU-timed 87-bit shift, ns per bit
 float measure_strobe_ns();   // CPU-timed, ns per strobe-class pin change
 
 void reset_assert();          // rst_n = 0
+// Read rst_n released as an input (optionally with the ESP32's weak ~45 kOhm
+// pull-down), then drive it low again. Nothing is driven high: the chip's
+// on-die rst_n pull-up can only raise the pin when the chip's VDDIO is up.
+int rst_n_probe(bool pulldown);
+inline bool vddio_present() { return rst_n_probe(true) == 1; }
+// Every chip-facing output low and rst_n asserted (safe to power the chip off).
+void park();
 void reset_release();         // rst_n = 1
 int slow_clk_level();
 

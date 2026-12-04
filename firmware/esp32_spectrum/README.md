@@ -100,9 +100,22 @@ the six scan pins are one dedicated-GPIO bundle on core 1. `ChipEngine`
 
 At boot every chip pin is driven low. A bootloader hook
 (`bootloader_components/chip_safe_pins`) does this a few ms after reset, and
-the app keeps it that way. The firmware then waits on the UART console, so
-the host can power VDDIO and then VCORE first. Send commands with
-`python tools/esp_cmd.py <command>`:
+the app keeps it that way.
+
+**Default: auto-start.** The firmware waits until the chip is powered,
+probing `rst_n` without driving it (see WIRING.md). It then brings the chip
+up, retrying until VCORE is up, and starts the demo.
+
+- **Stop:** the **BOOT** button or `stop` parks the chip and shows "SAFE TO
+  POWER OFF".
+- **Restart:** BOOT restarts the demo, and so does powering the chip off and
+  on again.
+- **If the chip stops answering:** after 3 failed frames in a row the chip
+  is parked and the firmware waits for power again.
+
+The console is always there. Any command switches to manual mode, `auto`
+re-arms auto-start, and *Start the demo automatically* in menuconfig turns
+auto-start off. Send commands with `python tools/esp_cmd.py <command>`:
 
 | Command | Does |
 |---|---|
@@ -114,9 +127,12 @@ the host can power VDDIO and then VCORE first. Send commands with
 | `clktest <cfg> [n256] [n1024]` | chip clock test: configure, golden + random FFTs vs the ESP32 reference, 1024 SRAM words |
 | `drive <0-3>` | pad drive strength (default 0) |
 | `reset` | assert rst_n |
+| `probe` | read `rst_n` released (with/without pull-down): chip power detection |
+| `auto` | re-arm auto-start (after manual commands) |
+| `stop` | (while the demo runs) park the chip: safe to power off |
 
-Turn off *Wait for a serial command* in menuconfig for a standalone demo,
-and power the ESP32 before the chip rails.
+Power the ESP32 before the chip rails, and stop with BOOT before powering
+the chip off.
 
 Measured 2026-11-29 at the defaults (step 0, drive 0, clock config 0x05):
 

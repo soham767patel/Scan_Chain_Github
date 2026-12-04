@@ -95,17 +95,17 @@ menu "ECE598 spectrum demo"
             default 0x05
             help
                 0x05 = osc 1, /2: ~276 MHz measured; tests/test_joe_fft.py's value.
-        config SPECTRUM_WAIT_FOR_HOST
-            bool "Wait for a serial command before touching the chip"
+        config SPECTRUM_AUTOSTART
+            bool "Start the demo automatically once the chip is powered"
             default y
             help
-                Boot drives every chip pin low and waits on UART0 for:
-                wiring | bringup | sweep | start | ref | reset.
-                Lets a host power VDDIO and VCORE first. Off = bring the
-                chip up immediately at boot (standalone demo).
-        config SPECTRUM_CHIP_SWEEP
-            bool "Standalone boot: run a scan speed sweep (serial log)"
-            default n
+                Boot drives every chip pin low, then waits until the chip's
+                VDDIO is detected (rst_n read high through its on-die pull-up,
+                nothing driven high), brings the chip up (retrying until VCORE
+                is up), and starts the spectrum. Any serial command switches to
+                the manual console; "auto" switches back. BOOT button or
+                "stop" parks the chip (safe to power off). Off = wait for
+                console commands only.
     endmenu
 
     menu "Spectrum"

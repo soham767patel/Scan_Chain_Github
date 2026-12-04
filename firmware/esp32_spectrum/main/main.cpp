@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "driver/gpio.h"
 #include "driver/pulse_cnt.h"
 #include "driver/uart.h"
 #include "esp_log.h"
@@ -315,20 +316,93 @@ bool chip_bring_up(Splash &splash) {
 #endif
 }
 
-// Serial console (UART0, the board's UART port) so a host can sequence the
-// bench: the chip pins stay low until a command arrives, which lets the host
-// power VDDIO and VCORE first. Returns the engine to start the spectrum with.
-FftEngine *console(Splash &splash) {
-    uart_driver_install(UART_NUM_0, 1024, 0, 0, nullptr, 0);
-    splash.add("WAITING FOR HOST", lcd::kYellow);
-    printf("\nREADY commands: wiring | bringup | sweep | limit | point <shift> <update> <capture> | clkfreq <cfg> | clktest <cfg> [n256] [n1024] | drive <0-3> | start | ref | reset\n");
+// BOOT button (GPIO 0, active low; board pull-up): stop / restart.
+bool boot_pressed() {
+    if (gpio_get_level(GPIO_NUM_0) != 0)
+        return false;
+    vTaskDelay(pdMS_TO_TICKS(20));                   // debounce
+    if (gpio_get_level(GPIO_NUM_0) != 0)
+        return false;
+    while (gpio_get_level(GPIO_NUM_0) == 0)          // wait for release
+        vTaskDelay(pdMS_TO_TICKS(10));
+    return true;
+}
+
+void uart_init_once() {
+    static bool done = false;
+    if (!done) {
+        uart_driver_install(UART_NUM_0, 1024, 0, 0, nullptr, 0);
+        done = true;
+    }
+}
+
+// Non-blocking: true once a full "stop" line has arrived on UART0.
+bool serial_stop_requested() {
+    static char line[16];
+    static size_t len = 0;
+    size_t avail = 0;
+    uart_get_buffered_data_len(UART_NUM_0, &avail);
+    while (avail--) {
+        uint8_t ch;
+        if (uart_read_bytes(UART_NUM_0, &ch, 1, 0) != 1)
+            break;
+        if (ch == '\n' || ch == '\r') {
+            line[len] = 0;
+            const bool stop = len && !strcmp(line, "stop");
+            len = 0;
+            if (stop)
+                return true;
+        } else if (len < sizeof line - 1) {
+            line[len++] = (char)ch;
+        }
+    }
+    return false;
+}
+
+// Serial console (UART0, the board's UART port). With auto-start armed it also
+// watches for chip power and brings the chip up on its own; any command
+// switches to manual mode ("auto" re-arms). Returns the engine to run.
+FftEngine *console(Splash &splash, bool autostart) {
+    uart_init_once();
+    bool manual = !autostart;
+    int powered = 0;
+    int64_t next_probe = 0;
+    splash.add(manual ? "WAITING FOR HOST" : "WAITING FOR CHIP POWER", lcd::kYellow);
+    printf("\nREADY commands: wiring | bringup | sweep | limit | point <shift> <update> <capture> | clkfreq <cfg> | clktest <cfg> [n256] [n1024] | drive <0-3> | probe | auto | start | ref | reset\n");
+    if (!manual)
+        printf("AUTO: waiting for chip power (any command = manual mode)\n");
     bool chip_ok = false;
     char line[64];
     size_t len = 0;
     for (;;) {
         uint8_t ch;
-        if (uart_read_bytes(UART_NUM_0, &ch, 1, pdMS_TO_TICKS(100)) != 1)
+        if (uart_read_bytes(UART_NUM_0, &ch, 1, pdMS_TO_TICKS(50)) != 1) {
+#ifdef CONFIG_SPECTRUM_USE_CHIP
+            const int64_t now = esp_timer_get_time();
+            if (!manual && now >= next_probe) {
+                next_probe = now + 250000;
+                powered = chip::vddio_present() ? powered + 1 : 0;
+                if (powered >= 3) {                  // stable for ~0.5 s
+                    powered = 0;
+                    splash.init();
+                    splash.add("CHIP POWER DETECTED", lcd::kWhite);
+                    printf("AUTO: chip power detected, bringing up\n");
+                    if (chip_bring_up(splash))
+                        return &s_chip_engine;
+                    chip::park();
+                    printf("AUTO: bring-up failed (VCORE not up yet?), retrying\n");
+                    splash.add("RETRYING (VCORE?)", lcd::kYellow);
+                    next_probe = now + 1000000;
+                }
+            }
+#endif
             continue;
+        }
+        if (!manual) {                               // a host is talking: hand over
+            manual = true;
+            printf("MANUAL: auto-start paused (send \"auto\" to re-arm)\n");
+            splash.add("MANUAL MODE (HOST)", lcd::kYellow);
+        }
         if (ch != '\n' && ch != '\r') {
             if (len < sizeof line - 1)
                 line[len++] = (char)ch;
@@ -393,6 +467,15 @@ FftEngine *console(Splash &splash) {
                 return &s_chip_engine;
             printf("START: chip not brought up, using the reference engine\n");
             return &s_reference;
+        } else if (!strcmp(line, "probe")) {
+            const int pd = chip::rst_n_probe(true), fl = chip::rst_n_probe(false);
+            printf("PROBE rst_n with pull-down=%d, floating=%d -> VDDIO %s\n", pd, fl,
+                   pd ? "present" : "not detected");
+        } else if (!strcmp(line, "auto")) {
+            manual = false;
+            powered = 0;
+            printf("AUTO: waiting for chip power, then bring-up + demo\n");
+            splash.add("AUTO-START ARMED", lcd::kYellow);
         } else if (!strcmp(line, "reset")) {
             chip::reset_assert();
             chip_ok = false;
@@ -408,23 +491,11 @@ FftEngine *console(Splash &splash) {
     }
 }
 
-void spectrum_task(void *) {
-    Splash splash;
-    splash.init();
-#ifdef CONFIG_SPECTRUM_USE_CHIP
-    chip::init(CONFIG_SPECTRUM_CHIP_STEP_NS, CONFIG_SPECTRUM_CHIP_SETTLE_US);
-#endif
-#ifdef CONFIG_SPECTRUM_WAIT_FOR_HOST
-    FftEngine *engine_ptr = console(splash);
-#else
-    FftEngine *engine_ptr = chip_bring_up(splash) ? static_cast<FftEngine *>(&s_chip_engine)
-                                                  : static_cast<FftEngine *>(&s_reference);
-#ifdef CONFIG_SPECTRUM_CHIP_SWEEP
-    if (engine_ptr == &s_chip_engine)
-        speed_sweep(s_chip_engine);
-#endif
-#endif
-    FftEngine &engine = *engine_ptr;
+enum class Stop { kButton, kSerial, kChipLost, kSelfTest };
+
+// Golden self-test, then the live spectrum until a stop request or the chip
+// stops answering.
+Stop run_demo(FftEngine &engine, Splash &splash) {
     {
         char text[48];
         snprintf(text, sizeof text, "ENGINE %s", engine.name());
@@ -441,6 +512,8 @@ void spectrum_task(void *) {
                      kGoldenPoints);
             snprintf(text, sizeof text, "SELF-TEST FAIL %d", bad);
             splash.add(text, lcd::kRed);
+            vTaskDelay(pdMS_TO_TICKS(1500));
+            return Stop::kSelfTest;
         }
         vTaskDelay(pdMS_TO_TICKS(1500));
     }
@@ -467,7 +540,13 @@ void spectrum_task(void *) {
     int64_t last_clock_check = 0;
     int clock_restores = 0;
 
+    int consecutive_failures = 0;
     for (;;) {
+        // Stop requests: BOOT button or "stop" on the serial console.
+        if (boot_pressed())
+            return Stop::kButton;
+        if (serial_stop_requested())
+            return Stop::kSerial;
         // New frame every n/2 samples (50% overlap); nothing to do until then.
         const uint32_t total = audio::total_samples();
         if (total - used < (uint32_t)kPoints / 2 || !audio::latest(samples, kPoints)) {
@@ -482,10 +561,13 @@ void spectrum_task(void *) {
         const bool ok = engine.run(words, kEnginePoints, stages);
         const int64_t t2 = esp_timer_get_time();
         if (ok) {
+            consecutive_failures = 0;
             analyzer.levels(words, p, db);
             view.draw(db, (float)(t2 - last_frame) * 1e-6f);
         } else {
             failures++;
+            if (++consecutive_failures >= 3)          // chip unpowered or broken
+                return Stop::kChipLost;
         }
 #ifdef CONFIG_SPECTRUM_USE_CHIP
         // Clock-config watchdog: once a second, or after a failed frame. A rare
@@ -541,10 +623,71 @@ void spectrum_task(void *) {
     }
 }
 
+void spectrum_task(void *) {
+    Splash splash;
+    splash.init();
+#ifdef CONFIG_SPECTRUM_USE_CHIP
+    chip::init(CONFIG_SPECTRUM_CHIP_STEP_NS, CONFIG_SPECTRUM_CHIP_SETTLE_US);
+#endif
+#ifdef CONFIG_SPECTRUM_AUTOSTART
+    bool autostart = true;
+#else
+    bool autostart = false;
+#endif
+    for (;;) {
+        FftEngine *engine = console(splash, autostart);
+        const Stop why = run_demo(*engine, splash);
+#ifdef CONFIG_SPECTRUM_USE_CHIP
+        chip::park();                                // all chip pins low, rst_n low
+#endif
+        splash.init();
+        if (why == Stop::kButton || why == Stop::kSerial) {
+            printf("STOPPED (%s): chip parked, rst_n low, all pins low - safe to power off\n",
+                   why == Stop::kButton ? "BOOT button" : "serial");
+            splash.add("STOPPED: CHIP PARKED", lcd::kGreen);
+            splash.add("SAFE TO POWER OFF", lcd::kGreen);
+            splash.add("BOOT = RESTART", lcd::kWhite);
+            printf("READY stopped (BOOT restarts; power-cycle the chip to auto-restart; any command = manual)\n");
+            // Wait: BOOT restarts, a serial command goes to the manual console,
+            // and the chip losing power re-arms auto-start for its next power-up.
+            autostart = false;
+            for (;;) {
+                if (boot_pressed()) {
+                    autostart = true;
+                    break;
+                }
+                size_t avail = 0;
+                uart_get_buffered_data_len(UART_NUM_0, &avail);
+                if (avail)
+                    break;                           // console() will read it
+#ifdef CONFIG_SPECTRUM_USE_CHIP
+                if (!chip::vddio_present()) {
+                    printf("AUTO: chip power is off; auto-start re-armed\n");
+                    autostart = true;
+                    break;
+                }
+#endif
+                vTaskDelay(pdMS_TO_TICKS(250));
+            }
+            splash.init();
+        } else {
+            printf("STOPPED (%s): chip parked; waiting for chip power again\n",
+                   why == Stop::kChipLost ? "chip stopped responding" : "self-test failed");
+            splash.add(why == Stop::kChipLost ? "CHIP NOT RESPONDING" : "SELF-TEST FAILED", lcd::kRed);
+            autostart = true;
+        }
+    }
+}
+
 }  // namespace
 
 extern "C" void app_main(void) {
     chip::init_pins_low();          // pads are not fail-safe: every chip pin low first
+    gpio_config_t boot = {};
+    boot.pin_bit_mask = 1ULL << GPIO_NUM_0;     // BOOT button: stop / restart the demo
+    boot.mode = GPIO_MODE_INPUT;
+    boot.pull_up_en = GPIO_PULLUP_ENABLE;
+    gpio_config(&boot);
     lcd::init();
     audio::start();
     xTaskCreatePinnedToCore(spectrum_task, "spectrum", 8192, nullptr, 5, nullptr, 1);
