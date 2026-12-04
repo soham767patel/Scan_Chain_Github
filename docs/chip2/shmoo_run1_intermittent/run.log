@@ -1,0 +1,296 @@
+supply: VCORE(CH2) out=1 1.2017 V   0.023 mA (limit 300 mA) | VDDIO(CH3) out=1 3.3004 V   0.098 mA (limit 100 mA)
+
+=== VCORE 1.400 V
+  freq: 00:900 01:663 02:525 03:441 04:470 05:353 06:278 07:232 08:248 09:184 0A:144 0B:119 0C:128 0D:94 0E:73 0F:60 10:65 11:47 12:37 13:30
+  0x08  248.1 MHz chip~1.387 V  26.6 mA: PASS bad 0/16 to 0 sram 0
+  0x06  278.3 MHz chip~1.385 V  29.3 mA: PASS bad 0/16 to 0 sram 0
+  0x05  353.2 MHz chip~1.382 V  36.8 mA: PASS bad 0/16 to 0 sram 0
+  0x03  440.5 MHz chip~1.378 V  44.9 mA: PASS bad 0/16 to 0 sram 0
+  0x04  469.4 MHz chip~1.376 V  48.0 mA: FAIL bad 16/16 to 0 sram 420
+  0x02  524.6 MHz chip~1.374 V  52.8 mA: FAIL bad 16/16 to 0 sram 1024
+
+=== VCORE 1.350 V
+  freq: 00:879 01:647 02:510 03:426 04:454 05:340 06:267 07:221 08:237 09:175 0A:137 0B:113 0C:121 0D:89 0E:69 0F:57 10:61 11:45 12:35 13:29
+  0x08  237.0 MHz chip~1.350 V  24.7 mA: PASS bad 0/16 to 0 sram 0
+  0x06  266.7 MHz chip~1.350 V  27.3 mA: PASS bad 0/16 to 0 sram 0
+  0x05  339.9 MHz chip~1.350 V  34.5 mA: PASS bad 0/16 to 0 sram 0
+  0x03  425.8 MHz chip~1.350 V  42.5 mA: PASS bad 0/16 to 0 sram 0
+  0x04  454.3 MHz chip~1.350 V  45.5 mA: FAIL bad 16/16 to 0 sram 426
+  0x02  510.1 MHz chip~1.350 V  50.4 mA: FAIL bad 16/16 to 0 sram 1024
+
+=== VCORE 1.300 V
+  freq 0x0F: scan error clock configuration readback mismatch
+  freq 0x10: scan error clock configuration readback mismatch
+  freq 0x11: scan error clock configuration readback mismatch
+  freq 0x12: scan error clock configuration readback mismatch
+  freq 0x13: scan error clock configuration readback mismatch
+  freq: 00:824 01:607 02:478 03:400 04:426 05:319 06:250 07:208 08:222 09:164 0A:128 0B:106 0C:114 0D:84 0E:65 0F:0 10:0 11:0 12:0 13:0
+  0x08    0.0 MHz chip~1.300 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x06    0.0 MHz chip~1.300 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x05    0.0 MHz chip~1.300 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x03    0.0 MHz chip~1.300 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x04    0.0 MHz chip~1.300 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x02    0.0 MHz chip~1.300 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+
+=== VCORE 1.250 V
+  freq 0x00: scan error clock configuration readback mismatch
+  freq 0x01: scan error clock configuration readback mismatch
+  freq 0x02: scan error clock configuration readback mismatch
+  freq 0x03: scan error clock configuration readback mismatch
+  freq 0x04: scan error clock configuration readback mismatch
+  freq 0x05: scan error clock configuration readback mismatch
+  freq 0x06: scan error clock configuration readback mismatch
+  freq 0x07: scan error clock configuration readback mismatch
+  freq 0x08: scan error clock configuration readback mismatch
+  freq 0x09: scan error clock configuration readback mismatch
+  freq 0x0A: scan error clock configuration readback mismatch
+  freq 0x0B: scan error clock configuration readback mismatch
+  freq 0x0C: scan error clock configuration readback mismatch
+  freq 0x0D: scan error clock configuration readback mismatch
+  freq 0x0F: scan error clock configuration readback mismatch
+  freq 0x10: scan error clock configuration readback mismatch
+  freq 0x11: scan error clock configuration readback mismatch
+  freq 0x12: scan error clock configuration readback mismatch
+  freq 0x13: scan error clock configuration readback mismatch
+  freq: 00:0 01:0 02:0 03:0 04:0 05:0 06:0 07:0 08:0 09:0 0A:0 0B:0 0C:0 0D:0 0E:61 0F:0 10:0 11:0 12:0 13:0
+  0x08    0.0 MHz chip~1.250 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x06    0.0 MHz chip~1.250 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x05    0.0 MHz chip~1.250 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x03    0.0 MHz chip~1.250 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x04    0.0 MHz chip~1.250 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x02  447.4 MHz chip~1.250 V  41.1 mA: FAIL bad 16/16 to 0 sram 1024
+
+=== VCORE 1.200 V
+  freq: 00:712 01:526 02:415 03:346 04:366 05:275 06:216 07:180 08:191 09:142 0A:111 0B:92 0C:98 0D:72 0E:56 0F:46 10:49 11:36 12:28 13:23
+  0x08  190.9 MHz chip~1.200 V  17.7 mA: PASS bad 0/16 to 0 sram 0
+  0x06  216.4 MHz chip~1.200 V  19.8 mA: MARGINAL bad 1/16 to 0 sram 0
+  0x05  275.3 MHz chip~1.200 V  24.9 mA: PASS bad 0/16 to 0 sram 0
+  0x03  346.2 MHz chip~1.199 V  30.9 mA: PASS bad 0/16 to 0 sram 0
+  0x04  366.4 MHz chip~1.199 V  32.8 mA: FAIL bad 16/16 to 0 sram 363
+  0x02  414.6 MHz chip~1.200 V  36.7 mA: FAIL bad 16/16 to 0 sram 1024
+
+=== VCORE 1.150 V
+  freq 0x05: scan error clock configuration readback mismatch
+  freq 0x06: scan error clock configuration readback mismatch
+  freq: 00:652 01:485 02:380 03:318 04:337 05:0 06:0 07:165 08:175 09:130 0A:102 0B:84 0C:89 0D:66 0E:51 0F:42 10:45 11:33 12:26 13:21
+  0x08  175.0 MHz chip~1.150 V  15.6 mA: FAIL bad 16/16 to 0 sram 1024
+  0x06    0.0 MHz chip~1.150 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x05    0.0 MHz chip~1.150 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x03    0.0 MHz chip~1.150 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x04    0.0 MHz chip~1.150 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x02    0.0 MHz chip~1.150 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+
+=== VCORE 1.100 V
+  freq 0x00: scan error clock configuration readback mismatch
+  freq 0x01: scan error clock configuration readback mismatch
+  freq 0x02: scan error clock configuration readback mismatch
+  freq 0x03: scan error clock configuration readback mismatch
+  freq 0x04: scan error clock configuration readback mismatch
+  freq 0x05: scan error clock configuration readback mismatch
+  freq 0x06: scan error clock configuration readback mismatch
+  freq 0x07: scan error clock configuration readback mismatch
+  freq 0x09: scan error clock configuration readback mismatch
+  freq 0x0A: scan error clock configuration readback mismatch
+  freq 0x0B: scan error clock configuration readback mismatch
+  freq 0x0C: scan error clock configuration readback mismatch
+  freq 0x0D: scan error clock configuration readback mismatch
+  freq 0x0E: scan error clock configuration readback mismatch
+  freq 0x0F: scan error clock configuration readback mismatch
+  freq 0x10: scan error clock configuration readback mismatch
+  freq 0x11: scan error clock configuration readback mismatch
+  freq 0x12: scan error clock configuration readback mismatch
+  freq 0x13: scan error clock configuration readback mismatch
+  freq: 00:0 01:0 02:0 03:0 04:0 05:0 06:0 07:0 08:158 09:0 0A:0 0B:0 0C:0 0D:0 0E:0 0F:0 10:0 11:0 12:0 13:0
+  0x08  158.3 MHz chip~1.100 V  13.5 mA: FAIL bad 16/16 to 0 sram 1024
+  0x06    0.0 MHz chip~1.100 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x05    0.0 MHz chip~1.100 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x03    0.0 MHz chip~1.100 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x04    0.0 MHz chip~1.100 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x02    0.0 MHz chip~1.100 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+
+=== VCORE 1.050 V
+  freq 0x00: scan error clock configuration readback mismatch
+  freq 0x01: scan error clock configuration readback mismatch
+  freq 0x02: scan error clock configuration readback mismatch
+  freq 0x03: scan error clock configuration readback mismatch
+  freq 0x04: scan error clock configuration readback mismatch
+  freq 0x05: scan error clock configuration readback mismatch
+  freq 0x06: scan error clock configuration readback mismatch
+  freq 0x07: scan error clock configuration readback mismatch
+  freq 0x09: scan error clock configuration readback mismatch
+  freq 0x0A: scan error clock configuration readback mismatch
+  freq 0x0B: scan error clock configuration readback mismatch
+  freq 0x0C: scan error clock configuration readback mismatch
+  freq 0x0D: scan error clock configuration readback mismatch
+  freq 0x0E: scan error clock configuration readback mismatch
+  freq 0x0F: scan error clock configuration readback mismatch
+  freq 0x10: scan error clock configuration readback mismatch
+  freq 0x11: scan error clock configuration readback mismatch
+  freq 0x12: scan error clock configuration readback mismatch
+  freq 0x13: scan error clock configuration readback mismatch
+  freq: 00:0 01:0 02:0 03:0 04:0 05:0 06:0 07:0 08:142 09:0 0A:0 0B:0 0C:0 0D:0 0E:0 0F:0 10:0 11:0 12:0 13:0
+  0x08  141.7 MHz chip~1.050 V  11.6 mA: FAIL bad 16/16 to 0 sram 1024
+  0x06    0.0 MHz chip~1.050 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x05    0.0 MHz chip~1.050 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x03    0.0 MHz chip~1.050 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x04    0.0 MHz chip~1.050 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x02    0.0 MHz chip~1.050 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+
+=== VCORE 1.000 V
+  freq 0x00: scan error clock configuration readback mismatch
+  freq 0x01: scan error clock configuration readback mismatch
+  freq 0x02: scan error clock configuration readback mismatch
+  freq 0x03: scan error clock configuration readback mismatch
+  freq 0x04: scan error clock configuration readback mismatch
+  freq 0x05: scan error clock configuration readback mismatch
+  freq 0x06: scan error clock configuration readback mismatch
+  freq 0x07: scan error clock configuration readback mismatch
+  freq 0x09: scan error clock configuration readback mismatch
+  freq 0x0A: scan error clock configuration readback mismatch
+  freq 0x0B: scan error clock configuration readback mismatch
+  freq 0x0C: scan error clock configuration readback mismatch
+  freq 0x0D: scan error clock configuration readback mismatch
+  freq 0x0E: scan error clock configuration readback mismatch
+  freq 0x0F: scan error clock configuration readback mismatch
+  freq 0x10: scan error clock configuration readback mismatch
+  freq 0x11: scan error clock configuration readback mismatch
+  freq 0x12: scan error clock configuration readback mismatch
+  freq 0x13: scan error clock configuration readback mismatch
+  freq: 00:0 01:0 02:0 03:0 04:0 05:0 06:0 07:0 08:124 09:0 0A:0 0B:0 0C:0 0D:0 0E:0 0F:0 10:0 11:0 12:0 13:0
+  0x08  124.4 MHz chip~1.000 V   9.7 mA: FAIL bad 16/16 to 0 sram 1024
+  0x06    0.0 MHz chip~1.000 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x05    0.0 MHz chip~1.000 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x03    0.0 MHz chip~1.000 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x04    0.0 MHz chip~1.000 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x02    0.0 MHz chip~1.000 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+
+=== VCORE 0.950 V
+  freq 0x00: scan error clock configuration readback mismatch
+  freq 0x01: scan error clock configuration readback mismatch
+  freq 0x04: scan error clock configuration readback mismatch
+  freq 0x05: scan error clock configuration readback mismatch
+  freq 0x0B: scan error clock configuration readback mismatch
+  freq 0x0C: scan error clock configuration readback mismatch
+  freq 0x0D: scan error clock configuration readback mismatch
+  freq 0x0E: scan error clock configuration readback mismatch
+  freq 0x0F: scan error clock configuration readback mismatch
+  freq 0x10: scan error clock configuration readback mismatch
+  freq 0x11: scan error clock configuration readback mismatch
+  freq 0x12: scan error clock configuration readback mismatch
+  freq 0x13: scan error clock configuration readback mismatch
+  freq: 00:0 01:0 02:239 03:199 04:0 05:0 06:124 07:103 08:108 09:81 0A:63 0B:0 0C:0 0D:0 0E:0 0F:0 10:0 11:0 12:0 13:0
+  0x08    0.0 MHz chip~0.950 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x06    0.0 MHz chip~0.950 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x05    0.0 MHz chip~0.950 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x03    0.0 MHz chip~0.950 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x04    0.0 MHz chip~0.950 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+  0x02    0.0 MHz chip~0.950 V   0.0 mA: FAIL bad -/- to - sram - clock configuration readback mismatch
+
+=== VCORE 0.900 V
+  freq 0x00: scan error clock configuration readback mismatch
+  freq 0x01: scan error clock configuration readback mismatch
+  freq 0x02: scan error clock configuration readback mismatch
+  freq 0x03: scan error clock configuration readback mismatch
+  freq 0x04: scan error clock configuration readback mismatch
+  freq 0x05: scan error clock configuration readback mismatch
+  freq 0x06: scan error clock configuration readback mismatch
+  freq 0x07: scan error clock configuration readback mismatch
+  freq 0x08: scan error clock configuration readback mismatch
+  freq 0x09: scan error clock configuration readback mismatch
+  freq 0x0B: scan error clock configuration readback mismatch
+  freq 0x0C: scan error clock configuration readback mismatch
+  freq 0x0D: scan error clock configuration readback mismatch
+  freq 0x0E: scan error clock configuration readback mismatch
+  freq: 00:0 01:0 02:0 03:0 04:0 05:0 06:0 07:0 08:0 09:0 0A:53 0B:0 0C:0 0D:0 0E:0 0F:22 10:23 11:17 12:14 13:11
+  0x08   90.2 MHz chip~0.900 V   6.3 mA: PASS bad 0/16 to 0 sram 0
+  0x06  105.0 MHz chip~0.900 V   7.2 mA: PASS bad 0/16 to 0 sram 0
+  0x05  133.1 MHz chip~0.900 V   9.1 mA: PASS bad 0/16 to 0 sram 0
+  0x03  168.9 MHz chip~0.900 V  11.5 mA: FAIL bad 16/16 to 0 sram 120
+  0x04  175.2 MHz chip~0.900 V  12.0 mA: FAIL bad 16/16 to 0 sram 554
+  0x02  203.4 MHz chip~0.900 V  12.5 mA: FAIL bad 16/16 to 0 sram 1024
+
+=== VCORE 0.875 V
+  freq: 00:313 01:238 02:186 03:154 04:160 05:121 06:96 07:79 08:82 09:62 0A:49 0B:40 0C:42 0D:31 0E:24 0F:20 10:21 11:16 12:12 13:10
+  0x08   81.9 MHz chip~0.875 V   5.6 mA: MARGINAL bad 1/16 to 0 sram 0
+  0x06   95.7 MHz chip~0.875 V   6.4 mA: PASS bad 0/16 to 0 sram 0
+  0x05  121.4 MHz chip~0.875 V   8.1 mA: PASS bad 0/16 to 0 sram 0
+  0x03  154.2 MHz chip~0.875 V  10.2 mA: FAIL bad 16/16 to 0 sram 126
+  0x04  159.9 MHz chip~0.875 V  10.5 mA: FAIL bad 16/16 to 0 sram 650
+  0x02  186.4 MHz chip~0.875 V  10.8 mA: FAIL bad 16/16 to 0 sram 1024
+  0x13   10.2 MHz chip~0.875 V   0.7 mA: PASS bad 0/16 to 0 sram 0
+  0x10   21.0 MHz chip~0.875 V   1.6 mA: PASS bad 0/16 to 0 sram 0
+  0x0C   41.8 MHz chip~0.875 V   3.0 mA: PASS bad 0/16 to 0 sram 0
+
+=== VCORE 0.850 V
+  freq: 00:282 01:215 02:168 03:139 04:144 05:110 06:86 07:71 08:74 09:56 0A:44 0B:36 0C:37 0D:28 0E:22 0F:18 10:19 11:14 12:11 13:9
+  0x08   73.8 MHz chip~0.850 V   4.9 mA: PASS bad 0/16 to 0 sram 0
+  0x06   85.9 MHz chip~0.850 V   5.6 mA: FAIL bad 1/16 to 0 sram 23
+  0x05  109.8 MHz chip~0.850 V   7.1 mA: PASS bad 0/16 to 0 sram 0
+  0x03  138.7 MHz chip~0.850 V   8.8 mA: FAIL bad 16/16 to 0 sram 150
+  0x04  143.6 MHz chip~0.850 V   8.9 mA: FAIL bad 16/16 to 0 sram 707
+  0x02  168.5 MHz chip~0.850 V   8.8 mA: FAIL bad 16/16 to 0 sram 1024
+  0x13    9.1 MHz chip~0.850 V   0.6 mA: PASS bad 0/16 to 0 sram 0
+  0x10   18.9 MHz chip~0.850 V   1.3 mA: MARGINAL bad 1/16 to 0 sram 0
+  0x0C   37.4 MHz chip~0.850 V   2.5 mA: MARGINAL bad 1/16 to 0 sram 0
+
+=== VCORE 0.825 V
+  freq: 00:252 01:193 02:152 03:125 04:129 05:98 06:77 07:64 08:66 09:50 0A:39 0B:32 0C:33 0D:25 0E:20 0F:16 10:17 11:13 12:10 13:8
+  0x08   65.8 MHz chip~0.825 V   4.2 mA: FAIL bad 8/16 to 0 sram 0
+  0x06   76.9 MHz chip~0.825 V   4.9 mA: FAIL bad 9/16 to 0 sram 18
+  0x05   98.4 MHz chip~0.825 V   6.2 mA: FAIL bad 6/16 to 0 sram 0
+  0x03  124.8 MHz chip~0.825 V   7.4 mA: FAIL bad 16/16 to 0 sram 265
+  0x04  128.7 MHz chip~0.825 V   7.5 mA: FAIL bad 16/16 to 0 sram 707
+  0x02  152.0 MHz chip~0.825 V   7.2 mA: FAIL bad 16/16 to 0 sram 1024
+  0x13    8.2 MHz chip~0.825 V   0.6 mA: FAIL bad 8/16 to 0 sram 0
+  0x10   16.8 MHz chip~0.825 V   1.1 mA: FAIL bad 9/16 to 0 sram 0
+  0x0C   33.3 MHz chip~0.825 V   2.2 mA: FAIL bad 10/16 to 0 sram 0
+
+=== VCORE 0.800 V
+  freq: 00:222 01:171 02:134 03:110 04:113 05:86 06:68 07:57 08:58 09:44 0A:34 0B:28 0C:29 0D:22 0E:17 0F:14 10:15 11:11 12:9 13:7
+  0x08   58.1 MHz chip~0.800 V   3.6 mA: FAIL bad 8/16 to 0 sram 0
+  0x06   68.2 MHz chip~0.800 V   4.2 mA: FAIL bad 8/16 to 0 sram 0
+  0x05   86.4 MHz chip~0.800 V   5.3 mA: FAIL bad 8/16 to 0 sram 130
+  0x03  110.0 MHz chip~0.800 V   6.1 mA: FAIL bad 16/16 to 0 sram 373
+  0x04  113.1 MHz chip~0.800 V   6.2 mA: FAIL bad 16/16 to 0 sram 728
+  0x02  134.0 MHz chip~0.800 V   5.8 mA: FAIL bad 16/16 to 0 sram 1024
+  0x13    7.2 MHz chip~0.800 V   0.5 mA: FAIL bad 11/16 to 0 sram 0
+  0x10   14.8 MHz chip~0.800 V   1.0 mA: FAIL bad 7/16 to 0 sram 0
+  0x0C   29.3 MHz chip~0.800 V   1.9 mA: FAIL bad 10/16 to 0 sram 0
+
+=== VCORE 0.775 V
+  freq: 00:195 01:148 02:118 03:97 04:99 05:76 06:60 07:49 08:51 09:38 0A:30 0B:25 0C:25 0D:19 0E:15 0F:13 10:13 11:10 12:8 13:6
+  0x08   50.6 MHz chip~0.775 V   3.1 mA: FAIL bad 9/16 to 0 sram 0
+  0x06   59.7 MHz chip~0.775 V   3.6 mA: FAIL bad 11/16 to 0 sram 0
+  0x05   75.6 MHz chip~0.775 V   4.5 mA: FAIL bad 11/16 to 0 sram 0
+  0x03   96.9 MHz chip~0.775 V   4.8 mA: FAIL bad 16/16 to 0 sram 447
+  0x04   99.3 MHz chip~0.775 V   4.7 mA: FAIL bad 16/16 to 0 sram 762
+  0x02  117.5 MHz chip~0.775 V   4.9 mA: FAIL bad 16/16 to 0 sram 1024
+  0x13    6.3 MHz chip~0.775 V   0.4 mA: FAIL bad 11/16 to 0 sram 0
+  0x10   12.8 MHz chip~0.775 V   0.8 mA: FAIL bad 11/16 to 0 sram 0
+  0x0C   25.5 MHz chip~0.775 V   1.6 mA: FAIL bad 13/16 to 0 sram 0
+
+=== VCORE 0.750 V
+  freq: 00:168 01:129 02:102 03:84 04:86 05:65 06:52 07:42 08:43 09:33 0A:26 0B:21 0C:22 0D:17 0E:13 0F:11 10:11 11:8 12:7 13:5
+  0x08   43.5 MHz chip~0.750 V   2.5 mA: FAIL bad 15/16 to 0 sram 0
+  0x06   51.5 MHz chip~0.750 V   3.0 mA: FAIL bad 15/16 to 0 sram 0
+  0x05   65.3 MHz chip~0.750 V   3.8 mA: FAIL bad 15/16 to 0 sram 0
+  0x03   84.0 MHz chip~0.750 V   3.6 mA: FAIL bad 16/16 to 0 sram 621
+  0x04   85.8 MHz chip~0.750 V   3.6 mA: FAIL bad 16/16 to 0 sram 761
+  0x02  101.6 MHz chip~0.750 V   4.1 mA: FAIL bad 16/16 to 0 sram 1024
+  0x13    5.4 MHz chip~0.750 V   0.3 mA: FAIL bad 16/16 to 0 sram 0
+  0x10   11.0 MHz chip~0.750 V   0.7 mA: FAIL bad 16/16 to 0 sram 0
+  0x0C   21.8 MHz chip~0.750 V   1.3 mA: FAIL bad 16/16 to 0 sram 0
+
+=== VCORE 0.700 V
+  freq: 00:118 01:92 02:72 03:59 04:59 05:46 06:36 07:30 08:30 09:23 0A:18 0B:15 0C:15 0D:12 0E:9 0F:8 10:8 11:6 12:5 13:4
+  0x08   30.0 MHz chip~0.700 V   1.6 mA: FAIL bad 16/16 to 0 sram 0
+  0x06   36.0 MHz chip~0.700 V   1.9 mA: FAIL bad 16/16 to 0 sram 0
+  0x05   45.9 MHz chip~0.700 V   2.0 mA: FAIL bad 16/16 to 0 sram 0
+  0x03   58.8 MHz chip~0.700 V   2.2 mA: FAIL bad 16/16 to 0 sram 832
+  0x04   59.5 MHz chip~0.700 V   2.3 mA: FAIL bad 16/16 to 0 sram 874
+  0x02   72.2 MHz chip~0.700 V   2.7 mA: FAIL bad 16/16 to 0 sram 1024
+  0x13    3.8 MHz chip~0.700 V   0.2 mA: FAIL bad 16/16 to 0 sram 0
+  0x10    7.6 MHz chip~0.700 V   0.4 mA: FAIL bad 16/16 to 0 sram 0
+  0x0C   15.2 MHz chip~0.700 V   0.8 mA: FAIL bad 16/16 to 0 sram 0
+
+VCORE back to 1.2000 V; chip in reset

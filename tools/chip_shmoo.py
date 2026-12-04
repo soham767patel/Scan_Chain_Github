@@ -149,15 +149,17 @@ def main() -> int:
             print(f"\n=== VCORE {v:.3f} V", flush=True)
             if not args.skip_freq:
                 for cfg in ALL_CFGS:
-                    set_supply(v)
-                    try:
-                        with T.connected(clock=cfg):
-                            v_set, i, v_chip = trim(v)
-                            time.sleep(0.02)
-                            mhz = logic2_mcp.chip_clock_mhz(seconds=0.05 if cfg < 0x0C else 0.2)
-                    except ScanError as e:
-                        v_set, i, v_chip, mhz = v, 0.0, v, None
-                        print(f"  freq 0x{cfg:02X}: scan error {e}", flush=True)
+                    for attempt in range(3):           # a config readback glitch is retried
+                        set_supply(v)
+                        try:
+                            with T.connected(clock=cfg):
+                                v_set, i, v_chip = trim(v)
+                                time.sleep(0.02)
+                                mhz = logic2_mcp.chip_clock_mhz(seconds=0.05 if cfg < 0x0C else 0.2)
+                            break
+                        except ScanError as e:
+                            v_set, i, v_chip, mhz = v, 0.0, v, None
+                            print(f"  freq 0x{cfg:02X}: scan error {e} (attempt {attempt + 1})", flush=True)
                     results["freq"].append({"v": v, "cfg": cfg, "mhz": mhz, "v_set": v_set,
                                             "i_mA": i * 1e3, "v_chip": v_chip})
                 print("  freq: " + " ".join(f"{p['cfg']:02X}:{(p['mhz'] or 0):.0f}"
@@ -165,8 +167,9 @@ def main() -> int:
                 save()
             cfgs = SHMOO_CFGS + (LOW_V_EXTRA if v <= 0.875 + 1e-9 else [])
             for cfg in cfgs:
+              for attempt in range(3):                 # retry only a config readback glitch
                 set_supply(v)
-                rec = {"v": v, "cfg": cfg}
+                rec = {"v": v, "cfg": cfg, "attempt": attempt + 1}
                 try:
                     with T.connected(clock=cfg) as bus:
                         v_set, i, v_chip = trim(v)
@@ -182,14 +185,18 @@ def main() -> int:
                                verdict=verdict)
                 except ScanError as e:
                     rec.update(mhz=None, verdict="FAIL", error=str(e))
+                    if "clock configuration" in str(e) and attempt < 2:
+                        print(f"  0x{cfg:02X}: {e}, retrying", flush=True)
+                        continue
                 results["points"] = [p for p in results["points"] if not (p["v"] == v and p["cfg"] == cfg)]
                 results["points"].append(rec)
                 save()
                 print(f"  0x{cfg:02X} {rec.get('mhz') or 0:6.1f} MHz chip~{rec.get('v_chip', v):.3f} V "
                       f"{rec.get('i_mA', 0):5.1f} mA: {rec['verdict']} "
                       f"bad {rec.get('bad', '-')}/{rec.get('runs', '-')} to {rec.get('timeouts', '-')} "
-                      f"sram {rec.get('sram_errors', '-')}{' ' + rec['error'] if 'error' in rec else ''}",
-                      flush=True)
+                      f"sram {rec.get('sram_errors', '-')}{' ' + rec['error'] if 'error' in rec else ''}"
+                      f"{f' (attempt {attempt + 1})' if attempt else ''}", flush=True)
+                break
     finally:
         set_supply(v_start)
         print(f"\nVCORE back to {v_start:.4f} V; chip in reset", flush=True)
