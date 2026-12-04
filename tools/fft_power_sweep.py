@@ -34,6 +34,7 @@ def setup_scope(tscale: float) -> None:
               ":TIMebase:POSition 0", ":TRIGger:MODE EDGE", ":TRIGger:EDGE:SOURce EXTernal",
               ":TRIGger:EDGE:SLOPe POSitive", ":TRIGger:EDGE:LEVel 2.5", ":TRIGger:SWEep NORMal",
               ":ACQuire:TYPE HRESolution", ":FUNCtion:OPERation SUBTract",
+              ":CHANnel1:COUPling DC", ":CHANnel2:COUPling DC",          # a live view may have left AC
               ":FUNCtion:SOURce1 CHANnel2", ":FUNCtion:SOURce2 CHANnel1",
               ":FUNCtion:DISPlay 1", ":FUNCtion:SCALe 10E-3", ":FUNCtion:OFFSet 30E-3"]:
         scope.q(c)
@@ -69,6 +70,23 @@ def channels() -> tuple[list[float], list[float], list[float]]:
     return t1, c1, c2
 
 
+def screenshot_problems(path) -> list[str]:
+    """Check a saved scope screenshot (800x503 PNG): each trace colour present
+    in the graticule, and no "Query INTERRUPTED" banner.  Empty = fine."""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(path).convert("RGB")).astype(int)
+    g = a[45:445, 18:655]
+    r_, g_, b_ = g[..., 0], g[..., 1], g[..., 2]
+    found = {"CH1 (orange)": ((r_ > 150) & (g_ > 80) & (g_ < 170) & (b_ < 80)).sum(),
+             "CH2 (green)": ((g_ > 120) & (r_ < 100) & (b_ < 100)).sum(),
+             "math (pink)": ((r_ > 200) & (b_ > 150) & (g_ < 170)).sum()}
+    out = [f"{k} trace missing ({n} px)" for k, n in found.items() if n < 300]
+    if a[80:96, 280:395].mean() < 225:
+        out.append("'Query INTERRUPTED' banner")
+    return out
+
+
 def onset_us(t, i, step_a: float = 2e-3) -> float | None:
     """When the start step (25 -> 40 mA) begins, in us from the trigger.
 
@@ -86,14 +104,22 @@ def onset_us(t, i, step_a: float = 2e-3) -> float | None:
     return None
 
 
-def capture_checked(points: int, seed: int, extra: tuple = (), tries: int = 3, step_a: float = 2e-3):
+def capture_checked(points: int, seed: int, extra: tuple = (), tries: int = 3, step_a: float = 2e-3,
+                    shot=None):
     """run_once + channels, retried until the step starts at the trigger.
+    shot: save the scope screen there first; any waveform query before the
+    screenshot leaves a "Query INTERRUPTED" banner on it.
     Returns (passed, t, c1, c2, i, attempts) or None if every try failed."""
     for attempt in range(1, tries + 1):
         ok = run_once(points, seed, extra)
         if scope.q(":TER?") != "+1":
             print(f"    no trigger (attempt {attempt})", flush=True)
             continue
+        if shot is not None:
+            scope.q("*CLS")
+            scope.screenshot(str(shot))
+            for problem in screenshot_problems(shot):
+                print(f"    WARNING {shot}: {problem}", flush=True)
         t, c1, c2 = channels()
         i = [(b - a) / SHUNT_OHM for a, b in zip(c1, c2)]
         on = onset_us(t, i, step_a)
@@ -203,14 +229,12 @@ def main() -> int:
     for pts in args.points:
         runs = []
         for rep in range(args.reps):
-            got = capture_checked(pts, args.seed)
+            got = capture_checked(pts, args.seed,
+                                  shot=args.out / f"fft_{pts:04d}pt_scope.png" if rep == 0 else None)
             if got is None:
                 print(f"{pts:5d} pt rep {rep}: no good capture")
                 continue
             ok, t, c1, c2, i, _ = got
-            if rep == 0:
-                scope.q("*CLS")
-                scope.screenshot(str(args.out / f"fft_{pts:04d}pt_scope.png"))
             r = analyze(t, i) | {"passed": ok}
             runs.append(r)
             if rep == 0:

@@ -7,7 +7,7 @@ step) and B' (I - C dV/dt with the C that flattens that step); see
 tools/fft_power_recon.py.  Both are smoothed over 1 us, so they are peaks of
 1 us averages: bursts shorter than that (<= 128 pt) read low.
 
-    .venv/bin/python tools/fft_power_peaks.py     # writes docs/power/peaks.json
+    .venv/bin/python tools/fft_power_peaks.py [--dir docs/power]   # writes DIR/peaks.json
 """
 import csv
 import gzip
@@ -54,6 +54,11 @@ def peaks(ref_path, items):
 
 
 def main() -> int:
+    import argparse
+    global DOCS
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", type=Path, default=DOCS)
+    DOCS = ap.parse_args().dir
     sizes = [8, 16, 32, 64, 128, 256, 512, 1024]
     res = {"sizes": peaks(DOCS / "fft_0008pt_current.csv.gz",
                           [(str(p), DOCS / f"fft_{p:04d}pt_current.csv.gz") for p in sizes])}

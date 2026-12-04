@@ -1,6 +1,8 @@
 """Shmoo plots (VCORE vs chip clock: pass / marginal / fail), two versions.
 
-    .venv/bin/python tools/plot_shmoo.py
+    .venv/bin/python tools/plot_shmoo.py                       # chip 1, into docs/
+    .venv/bin/python tools/plot_shmoo.py --points docs/chip2/shmoo/shmoo_points.csv \
+        --out-dir docs/chip2                                      # any chip from a points CSV
 
 Writes docs/shmoo_log.png (log clock axis, every point),
 docs/shmoo_above1v.png (linear clock axis, VCORE >= 1.0 V), and the same
@@ -10,6 +12,8 @@ from the 2026-11-29 characterization runs into docs/shmoo_data/:
   sweep_edges.json      33-run re-tests at the edges (override the sweep)
   overvolt_300mA.json   33-run re-tests >1.2 V with a 300 mA limit (override)
 """
+import argparse
+import csv
 import json
 from pathlib import Path
 
@@ -46,6 +50,17 @@ def load_points():
     return points
 
 
+def load_points_csv(path):
+    """vcore_V,config,clock_MHz,verdict (as written by table() or tools/chip_shmoo.py)."""
+    points = {}
+    with open(path) as f:
+        for r in csv.DictReader(f):
+            mhz = float(r["clock_MHz"])
+            if mhz > 0:
+                points[(float(r["vcore_V"]), r["config"].replace("0x", ""))] = (mhz, r["verdict"])
+    return points
+
+
 def plot(points, out, log, vmin):
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 11})
     fig, ax = plt.subplots(figsize=(8, 5.5), dpi=150)
@@ -78,7 +93,7 @@ def plot(points, out, log, vmin):
     print(f"wrote {out} ({n} points)")
 
 
-def table(points):
+def table(points, out_dir):
     """Markdown (rows: VCORE high to low; columns: configs slow to fast) and CSV."""
     mark = {"PASS": "🟢", "MARGINAL": "🟠", "FAIL": "🔴"}
     vs = sorted({v for v, _ in points}, reverse=True)
@@ -99,20 +114,25 @@ def table(points):
                      f"| {v:.3f} | " + " | ".join(cells) + " | none |")
     md = ("🟢 pass · 🟠 marginal (occasional bad runs) · 🔴 fail. Each cell is the measured chip clock in MHz. "
           "Blank: not tested. 0x00 and 0x01 were never run.\n\n" + "\n".join(lines) + "\n")
-    (ROOT / "docs/shmoo_table.md").write_text(md)
-    with open(ROOT / "docs/shmoo_points.csv", "w") as f:
+    (out_dir / "shmoo_table.md").write_text(md)
+    with open(out_dir / "shmoo_points.csv", "w") as f:
         f.write("vcore_V,config,clock_MHz,verdict\n")
         for (v, c), (m, vd) in sorted(points.items()):
             f.write(f"{v:.3f},0x{c},{m:.1f},{vd}\n")
-    print(f"wrote docs/shmoo_table.md and docs/shmoo_points.csv ({len(points)} points)")
+    print(f"wrote {out_dir}/shmoo_table.md and shmoo_points.csv ({len(points)} points)")
     return md
 
 
 def main():
-    points = load_points()
-    plot(points, ROOT / "docs/shmoo_log.png", log=True, vmin=0)
-    plot(points, ROOT / "docs/shmoo_above1v.png", log=False, vmin=1.0)
-    table(points)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--points", type=Path, help="points CSV; default: chip 1 from docs/shmoo_data")
+    ap.add_argument("--out-dir", type=Path, default=ROOT / "docs")
+    args = ap.parse_args()
+    points = load_points_csv(args.points) if args.points else load_points()
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    plot(points, args.out_dir / "shmoo_log.png", log=True, vmin=0)
+    plot(points, args.out_dir / "shmoo_above1v.png", log=False, vmin=1.0)
+    table(points, args.out_dir)
 
 
 if __name__ == "__main__":

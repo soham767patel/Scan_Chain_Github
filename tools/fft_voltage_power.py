@@ -52,6 +52,31 @@ F_TABLE = {
 }
 
 
+def plan_from_shmoo(shmoo_dir):
+    """PLAN and F_TABLE from tools/chip_shmoo.py results: at each VCORE, the
+    fastest config that passed with every slower tested config passing too
+    (otherwise the voltage is at the chip's edge and is skipped)."""
+    res = json.loads((Path(shmoo_dir) / "results.json").read_text())
+    freq = {}
+    for p in res["freq"]:
+        if p["mhz"]:
+            freq.setdefault(p["cfg"], {})[round(p["v"], 3)] = p["mhz"]
+    by_v = {}
+    for p in res["points"]:
+        if p.get("mhz"):
+            by_v.setdefault(round(p["v"], 3), []).append((p["mhz"], p["cfg"], p["verdict"]))
+    plan = {}
+    for v, pts in by_v.items():
+        best = None
+        for m, cfg, vd in sorted(pts):
+            if vd != "PASS":
+                break
+            best = (cfg, freq.get(cfg, {}).get(v, m))
+        if best:
+            plan[v] = best
+    return plan, freq
+
+
 def mhz(cfg, v):
     tab = sorted(F_TABLE[cfg].items())
     return float(np.interp(v, [a for a, _ in tab], [b for _, b in tab]))
@@ -93,15 +118,13 @@ def resample(t, x, n_ns=10):
 def capture(points, cfg, step_a, centre, scale, stem=None, shot=True):
     """One checked capture.  stem: save the CSV as STEM_current.csv.gz, and
     with shot also the screenshot as STEM.png."""
-    got = sweep.capture_checked(points, 1, ("--clock", f"0x{cfg:02X}"), step_a=step_a)
+    got = sweep.capture_checked(points, 1, ("--clock", f"0x{cfg:02X}"), step_a=step_a,
+                                shot=stem.parent / (stem.name + ".png") if stem is not None and shot else None)
     if got is None:
         return None
     ok, t, c1, c2, i, _ = got
     clip = clipped(c1, centre, scale) or clipped(c2, centre, scale)
     if stem is not None:
-        if shot:
-            sweep.scope.q("*CLS")
-            sweep.scope.screenshot(str(stem.parent / (stem.name + ".png")))
         sweep.save_csv(stem.parent / (stem.name + "_current.csv.gz"), t, c1, c2)
     tt, ii = resample(t, i)
     _, v1 = resample(t, c1)
@@ -191,10 +214,19 @@ def main() -> int:
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--out", type=Path, default=ROOT / "docs/power/voltage")
     ap.add_argument("--volts", type=float, nargs="*", help="subset of the plan")
+    ap.add_argument("--shmoo-dir", type=Path,
+                    help="take the plan and clock table from this chip's tools/chip_shmoo.py results")
+    ap.add_argument("--max-volt", type=float, default=1.35,
+                    help="highest target (the supply cap leaves ~1.35 V at the chip)")
     ap.add_argument("--reanalyze", action="store_true",
                     help="no bench: redo the analysis from the CSVs and summary.json in --out")
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    global PLAN, F_TABLE
+    if args.shmoo_dir:
+        PLAN, F_TABLE = plan_from_shmoo(args.shmoo_dir)
+        PLAN = {v: c for v, c in PLAN.items() if v <= args.max_volt + 1e-9}
+        print("plan from", args.shmoo_dir, {f"{v:.3f}": f"0x{c:02X} {m:.0f} MHz" for v, (c, m) in sorted(PLAN.items())})
     if args.reanalyze:
         return reanalyze(args.out)
 

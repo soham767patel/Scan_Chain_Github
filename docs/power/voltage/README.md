@@ -28,7 +28,7 @@ Measured with `tools/fft_voltage_power.py`. Every run used random ±1 data (seed
 
 - **Power at the top clock goes from 24 mW at 0.85 V (110 MHz) to 160 mW at 1.35 V (341 MHz).** At 1.20 V the chip averages 108 mW while computing. PrimeTime PX predicts 82.9 mW, so compare with whatever that report covers (total, or above idle: the idle level is 34 mW at 1.2 V).
 - **Energy per FFT scales about as V²** from 1.1 to 1.35 V: 1.354 V costs 450 nJ against 364 nJ at 1.203 V, a ratio of 1.24, where V² predicts 1.27. Below 1.1 V it falls more slowly than V². The compute takes longer there, so leakage and the always-on parts make up a bigger share. At 1.00 V the slower 0x06 clock (145 MHz) adds about 11 µs of baseline per FFT.
-- **Lowest energy per FFT: 207 nJ at 0.85 V**, which is 40 pJ per butterfly, against 71 pJ at 1.2 V. It takes 14.5 µs instead of 6.1 µs.
+- **Lowest energy per FFT is at 0.85 V (110 MHz): 351 nJ for the whole chip** (24.2 mW × 14.5 µs, 70.7 MS/s), against 667 nJ at 1.2 V. The FFT's own share, the burst above the started level, is 207 nJ, which is 40 pJ per butterfly (71 pJ at 1.2 V). The comparison with the literature is in [`../efficiency.md`](../efficiency.md).
 
 ## Files
 

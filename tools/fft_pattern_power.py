@@ -87,13 +87,10 @@ def write_words(path: Path, words):
 
 
 def capture(out: Path, name: str, points: int, extra: tuple, shot: bool):
-    got = sweep.capture_checked(points, 1, extra)
+    got = sweep.capture_checked(points, 1, extra, shot=out / f"{name}_scope.png" if shot else None)
     if got is None:
         return False, None
     ok, t, c1, c2, i, _ = got
-    if shot:
-        sweep.scope.q("*CLS")
-        sweep.scope.screenshot(str(out / f"{name}_scope.png"))
     i = np.array(i)
     t = np.array(t) * 1e6                                   # us
     if shot:
