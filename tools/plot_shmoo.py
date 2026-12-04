@@ -1,15 +1,15 @@
-"""Shmoo plot (VCORE vs chip clock, pass / marginal / fail) from the sweep data.
+"""Shmoo plots (VCORE vs chip clock: pass / marginal / fail), two versions.
 
-    python tools/plot_shmoo.py [out.png]
+    .venv/bin/python tools/plot_shmoo.py
 
-Needs matplotlib (installed in .venv). Inputs (written by the characterization runs, in firmware/esp32_spectrum/build/lab):
+Writes docs/shmoo_log.png (log clock axis, every point) and
+docs/shmoo_above1v.png (linear clock axis, VCORE >= 1.0 V).  Inputs, copied
+from the 2026-11-29 characterization runs into docs/shmoo_data/:
   sweep_full.json       16-run clktest per point + clkfreq of all configs
   sweep_edges.json      33-run re-tests at the edges (override the sweep)
   overvolt_300mA.json   33-run re-tests >1.2 V with a 300 mA limit (override)
 """
 import json
-import math
-import sys
 from pathlib import Path
 
 import matplotlib
@@ -17,102 +17,71 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-LAB = Path(__file__).resolve().parents[1] / "firmware/esp32_spectrum/build/lab"
-OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "docs/shmoo.png"
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "docs/shmoo_data"
 
-# Tokens: status palette (reserved, always paired with a marker shape + label).
-GOOD, WARN, CRIT = "#0aac23", "#fbb315", "#dc3c3d"
-TEXT, TEXT2, GRID, AXIS, TRACK = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#d4d4d4"
+GOOD, WARN, CRIT = "#2fb34a", "#f2a81d", "#e03a3a"
+TEXT, TEXT2 = "#191919", "#555555"
 
-full = json.load(open(LAB / "sweep_full.json"))["results"]
-points = {}            # (v, cfg) -> (mhz, verdict, bad, runs)
-for r in full:
-    for c, t in r["tests"].items():
-        if "mhz" not in t:
-            continue
-        bad = t["golden"] + t["b256"] + t["b1024"]
-        runs = 3 + t["n256"] + t["n1024"]
-        clean_fail = t["sram"] == 0 and t["nr"] == 0 and t["to256"] == 0 and t["to1024"] == 0
-        verdict = ("PASS" if t["result"] == "PASS"
-                   else "MARGINAL" if bad <= runs // 3 and clean_fail else "FAIL")
-        points[(r["vset"], c)] = (t["mhz"], verdict, bad, runs)
-for name in ("sweep_edges.json", "overvolt_300mA.json"):          # later files win
-    p = LAB / name
-    if p.exists():
-        for e in json.load(open(p)):
-            points[(e["v"], e["cfg"])] = (e["mhz"], e["verdict"], e["bad"], 33)
 
-dead_v = min((r["vset"] for r in full if r["scan"] == "dead"), default=None)
-configs = sorted({c for _, c in points}, key=lambda c: -max(m for (v, cc), (m, *_ ) in points.items() if cc == c))
+def load_points():
+    full = json.load(open(DATA / "sweep_full.json"))["results"]
+    points = {}                                   # (v, cfg) -> (mhz, verdict)
+    for r in full:
+        for c, t in r["tests"].items():
+            if "mhz" not in t:
+                continue
+            bad = t["golden"] + t["b256"] + t["b1024"]
+            runs = 3 + t["n256"] + t["n1024"]
+            clean_fail = t["sram"] == 0 and t["nr"] == 0 and t["to256"] == 0 and t["to1024"] == 0
+            verdict = ("PASS" if t["result"] == "PASS"
+                       else "MARGINAL" if bad <= runs // 3 and clean_fail else "FAIL")
+            points[(r["vset"], c)] = (t["mhz"], verdict)
+    for name in ("sweep_edges.json", "overvolt_300mA.json"):          # later files win
+        p = DATA / name
+        if p.exists():
+            for e in json.load(open(p)):
+                points[(e["v"], e["cfg"])] = (e["mhz"], e["verdict"])
+    return points
 
-plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "axes.edgecolor": AXIS,
-                     "axes.labelcolor": TEXT2, "xtick.color": TEXT2, "ytick.color": TEXT2})
-fig, ax = plt.subplots(figsize=(11, 7), dpi=150)
-fig.patch.set_facecolor("white")
 
-# Ring-oscillator tracks: one faint line per tested config, labelled at the right.
-# Labels are spread apart (in log space) where the lines end close together.
-ends = []
-for c in configs:
-    pts = sorted((v, m) for (v, cc), (m, *_ ) in points.items() if cc == c)
-    ax.plot([p[0] for p in pts], [p[1] for p in pts], color=TRACK, lw=1, zorder=1)
-    ends.append([math.log10(pts[-1][1]), pts[-1][0], pts[-1][1], c])
-ends.sort()
-MIN_SEP = 0.05                                   # decades between label baselines
-for i in range(1, len(ends)):
-    if ends[i][1] == ends[i - 1][1] and ends[i][0] - ends[i - 1][0] < MIN_SEP:
-        ends[i][0] = ends[i - 1][0] + MIN_SEP
-for y_log, v_end, m_end, c in ends:
-    ax.annotate(f"0x{c}", (v_end, m_end), xytext=(v_end + 0.014, 10 ** y_log), textcoords="data",
-                va="center", fontsize=8.5, color=TEXT2,
-                arrowprops=dict(arrowstyle="-", color=TRACK, lw=0.6, shrinkA=0, shrinkB=4))
+def plot(points, out, log, vmin):
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 11})
+    fig, ax = plt.subplots(figsize=(8, 5.5), dpi=150)
+    style = {"PASS": (GOOD, "success"), "MARGINAL": (WARN, "marginal (occasional bad runs)"), "FAIL": (CRIT, "fail")}
+    for verdict, (color, label) in style.items():
+        pts = [(v, m) for (v, c), (m, vd) in points.items() if vd == verdict and v >= vmin - 1e-9]
+        ax.scatter([p[0] for p in pts], [p[1] for p in pts], s=55 if log else 70, color=color,
+                   edgecolors="#333333", linewidths=0.6, label=label, zorder=3)
+    if log:
+        ax.set_yscale("log")
+        ticks = [5, 10, 20, 50, 100, 200, 500]
+        ax.set_yticks(ticks)
+        ax.set_yticklabels([str(t) for t in ticks])
+    vs = sorted({v for v, _ in points if v >= vmin - 1e-9})
+    step = 2 if len(vs) > 10 else 1
+    ax.set_xticks(vs[::step] if log else vs)
+    ax.set_xticklabels([f"{v:.3f}".rstrip("0") if round(v * 100) != v * 100 else f"{v:.2f}"
+                        for v in (vs[::step] if log else vs)], fontsize=9)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.set_xlabel("VDD$_{core}$ (V)")
+    ax.set_ylabel("Observed F$_{clk}$ (MHz)" + (", log scale" if log else ""))
+    ax.grid(True, color="#ececec", lw=0.8, zorder=0)
+    ax.set_axisbelow(True)
+    ax.legend(loc="lower right", frameon=True, framealpha=1, edgecolor="#cccccc", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(out, facecolor="white")
+    plt.close(fig)
+    n = sum(1 for (v, _) in points if v >= vmin - 1e-9)
+    print(f"wrote {out} ({n} points)")
 
-style = {"PASS": dict(marker="o", s=70, color=GOOD, edgecolors="white", linewidths=1.5, label="Pass (every FFT/SRAM word correct)"),
-         "MARGINAL": dict(marker="^", s=95, color=WARN, edgecolors=TEXT, linewidths=0.8, label="Marginal (occasional bad runs)"),
-         "FAIL": dict(marker="X", s=80, color=CRIT, edgecolors="white", linewidths=1.0, label="Fail")}
-for verdict, st in style.items():
-    xs = [v for (v, c), (m, vd, *_ ) in points.items() if vd == verdict]
-    ys = [m for (v, c), (m, vd, *_ ) in points.items() if vd == verdict]
-    ax.scatter(xs, ys, zorder=3, **st)
 
-# Bad-run counts on the marginal points only (selective labels).
-for (v, c), (m, vd, bad, runs) in points.items():
-    if vd == "MARGINAL":
-        crowded = v >= 1.3                       # failing configs sit just above
-        ax.annotate(f"{bad}/{runs} bad", (v, m), xytext=(0, -15) if crowded else (0, 10),
-                    textcoords="offset points", ha="center", fontsize=8, color=TEXT)
+def main():
+    points = load_points()
+    plot(points, ROOT / "docs/shmoo_log.png", log=True, vmin=0)
+    plot(points, ROOT / "docs/shmoo_above1v.png", log=False, vmin=1.0)
 
-# References: signoff frequency, nominal VCORE, dead-scan region.
-ax.axhline(200, color=TEXT2, lw=1, ls=(0, (4, 3)), zorder=0)
-ax.annotate("200 MHz signoff (SS corner)", (0.665, 200), xytext=(0, 4), textcoords="offset points",
-            fontsize=8.5, color=TEXT2)
-ax.axvline(1.20, color=TEXT2, lw=1, ls=(0, (1, 3)), zorder=0)
-ax.annotate("nominal 1.20 V", (1.20, 4.2), xytext=(4, 0), textcoords="offset points",
-            fontsize=8.5, color=TEXT2)
-if dead_v is not None:
-    ax.axvspan(0.62, dead_v + 0.012, color="#f2f2f2", zorder=0)
-    ax.annotate("scan chain\ndead", (dead_v, 12), ha="center", fontsize=8.5, color=TEXT2)
 
-ax.set_yscale("log")
-ticks = [5, 10, 20, 50, 100, 200, 500]
-ax.set_yticks(ticks)
-ax.set_yticklabels([str(t) for t in ticks])
-ax.set_ylim(3.5, 650)
-ax.set_xlim(0.62, 1.47)
-ax.set_xticks([0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15, 1.20, 1.25, 1.30, 1.35, 1.40])
-ax.tick_params(axis="x", labelsize=8.5)
-ax.grid(True, which="major", color=GRID, lw=0.8)
-ax.set_axisbelow(True)
-for side in ("top", "right"):
-    ax.spines[side].set_visible(False)
-ax.set_xlabel("VCORE (V)")
-ax.set_ylabel("Chip clock (MHz, ring oscillator; log scale)")
-fig.suptitle("ECE598 Group 9 FFT shmoo — one chip, room temperature, VDDIO 3.3 V",
-             x=0.07, ha="left", fontsize=13, color=TEXT, fontweight="bold")
-ax.set_title("Each point: 3 golden + 10×256-pt + 3 or 20×1024-pt FFTs vs the bit-exact reference, "
-             "and 1024 SRAM words. Lines link one clock config across VCORE.",
-             loc="left", fontsize=9, color=TEXT2)
-leg = ax.legend(loc="upper left", frameon=False, fontsize=9, labelcolor=TEXT)
-fig.tight_layout()
-fig.savefig(OUT, facecolor="white")
-print(f"wrote {OUT} ({len(points)} points)")
+if __name__ == "__main__":
+    main()

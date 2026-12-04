@@ -6,7 +6,7 @@ Measured with `tools/fft_power_sweep.py` and reconstructed with `tools/fft_power
 
 **Setup:** a 0.5 Ω shunt in VCORE, with 10.1 µF of decoupling after it on the chip side. On the scope, CH2 is the supply side (before the shunt) and CH1 is the chip side (after it). Both use 1× probes grounded to chip GND, and the math trace is CH2 − CH1, so 1 mV = 2 mA. The EXT trigger is FT232H D6. `test_joe_fft.py --wait` raises D6 in the same USB transfer as the `start` write, just before the edge that commits it, so t = 0 is the moment the FFT starts. The scope is armed only after the FFT test prints READY, once the FT232H is open. Opening the FT232H floats its pins, which glitches D6 and lets rst_n float high.
 
-**Also:** [1024-point power vs VCORE at the fastest always-passing clock](voltage/README.md)**.** **Next:** [512-point power vs input data](patterns/README.md). Random data costs about 2.6× as much energy as all-zero data.
+**Efficiency:** [most efficient V/f point and literature column](efficiency.md)**.** **Also:** [1024-point power vs VCORE at the fastest always-passing clock](voltage/README.md)**.** **Next:** [512-point power vs input data](patterns/README.md). Random data costs about 2.6× as much energy as all-zero data.
 
 ## Result
 

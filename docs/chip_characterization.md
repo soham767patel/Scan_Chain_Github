@@ -39,14 +39,19 @@ at 200 MHz in the SS corner with +0.238 ns setup slack (an SS limit of about
 
 ## Shmoo plot
 
-![Shmoo: VCORE vs chip clock, pass / marginal / fail](shmoo.png)
+Each point is one clock config at one VCORE: green = every FFT and SRAM word correct, amber = marginal (occasional bad runs), red = fail. Where a 33-run re-test exists, its verdict replaces the 16-run sweep result. The overvoltage points use the 300 mA re-test (section 4).
 
-Each point is one clock config at one VCORE: green ● pass, amber ▲ marginal
-(with its bad-run count), red ✕ fail. The grey lines link one config across
-VCORE; the ring oscillator speeds up with voltage. Where a 33-run re-test
-exists, its verdict replaces the 16-run sweep result. The overvoltage points
-use the 300 mA re-test (section 4). Regenerate with
-`.venv/bin/python tools/plot_shmoo.py`, which needs matplotlib.
+**All points (log clock axis):**
+
+![Shmoo, log scale, all points](shmoo_log.png)
+
+**VCORE ≥ 1.0 V (linear clock axis):**
+
+![Shmoo above 1.0 V, linear scale](shmoo_above1v.png)
+
+At 1.00 V, 0x05 (182 MHz) is green: the 33-run re-test passed, after 1 bad run in the 16-run sweep. The 2026-12-03 power sweep (`power/voltage/`) treated it as marginal and used 0x06 there.
+
+Regenerate with `.venv/bin/python tools/plot_shmoo.py`. Its inputs are copied into `docs/shmoo_data/`.
 
 ## 1. Chip clock (MHz) vs VCORE, all configs
 
