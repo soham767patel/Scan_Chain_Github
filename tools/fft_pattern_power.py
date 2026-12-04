@@ -101,7 +101,8 @@ def capture(out: Path, name: str, points: int, extra: tuple, shot: bool):
     # resample to 10 ns like the CSVs, so recon's filters (sized in samples) match
     n = max(1, round(10e-3 / (t[1] - t[0])))
     m = len(t) // n * n
-    return ok, (t[:m].reshape(-1, n)[:, 0], i[:m].reshape(-1, n).mean(1))
+    v1 = np.asarray(c1)[:m].reshape(-1, n).mean(1)
+    return ok, (t[:m].reshape(-1, n)[:, 0], i[:m].reshape(-1, n).mean(1), v1)
 
 
 def main() -> int:
@@ -138,7 +139,7 @@ def main() -> int:
                   flush=True)
 
     # ---- analysis -------------------------------------------------------
-    t, i8 = caps["ref8"][0][1]
+    t, i8, _ = caps["ref8"][0][1]
     dt = (t[1] - t[0]) * 1e-6
     w = max(1, round(1e-6 / dt))
     c8 = recon.clean(i8)
@@ -164,12 +165,13 @@ def main() -> int:
         bs = [burst(c[1]) for c in good]
         charges = [float(np.sum((recon.clean(c[1]) - c8)[win]) * dt * 1e9) for c in good]
         avgs = [settled + float(b[wa:wb].mean()) for b in bs]
+        v_chip = statistics.median(float(c[2][wa:wb].mean()) for c in good)   # CH1 during compute
         q = statistics.median(charges)
         results[name] = {"description": pats[name][0], "passed": all(ok for ok, _ in runs), "runs": len(good),
-                         "burst_charge_nC": q, "burst_energy_nJ": q * sweep.VCORE_V,
+                         "chip_V": v_chip, "burst_charge_nC": q, "burst_energy_nJ": q * v_chip,
                          "charge_runs_nC": charges,
                          "avg_current_mA": statistics.median(avgs) * 1e3,
-                         "avg_power_mW": statistics.median(avgs) * sweep.VCORE_V * 1e3,
+                         "avg_power_mW": statistics.median(avgs) * v_chip * 1e3,
                          "avg_runs_mA": [a * 1e3 for a in avgs]}
         curves[name] = settled + np.mean(bs, axis=0)
     base = results["random"]["burst_energy_nJ"]
@@ -203,8 +205,8 @@ def main() -> int:
     ax.grid(alpha=0.3)
     ax.legend(fontsize=8, ncol=2)
     e = [results[n]["burst_energy_nJ"] for n in order]
-    lo = [results[n]["burst_energy_nJ"] - min(results[n]["charge_runs_nC"]) * sweep.VCORE_V for n in order]
-    hi = [max(results[n]["charge_runs_nC"]) * sweep.VCORE_V - results[n]["burst_energy_nJ"] for n in order]
+    lo = [results[n]["burst_energy_nJ"] - min(results[n]["charge_runs_nC"]) * results[n]["chip_V"] for n in order]
+    hi = [max(results[n]["charge_runs_nC"]) * results[n]["chip_V"] - results[n]["burst_energy_nJ"] for n in order]
     ax2.barh(order, e, xerr=[lo, hi], color=[cmap(k) for k in range(len(order))])
     ax2.invert_yaxis()
     ax2.axvline(base, color="k", ls="--", lw=1)

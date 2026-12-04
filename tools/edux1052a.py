@@ -11,8 +11,10 @@ import sys
 
 
 def _idn(path: str) -> str:
+    import fcntl
     fd = os.open(path, os.O_RDWR)
     try:
+        fcntl.ioctl(fd, 0x5B02)        # device clear: drop any unread reply
         os.write(fd, b"*IDN?\n")
         return os.read(fd, 4096).decode(errors="replace")
     finally:
@@ -73,7 +75,7 @@ def clear() -> None:
     """USBTMC device clear: recovers the link after a timed-out read."""
     import fcntl
     global DEV
-    DEV = DEV or "/dev/usbtmc0"
+    DEV = DEV or find()
     fd = os.open(DEV, os.O_RDWR)
     try:
         fcntl.ioctl(fd, 0x5B02)        # USBTMC_IOCTL_CLEAR

@@ -51,14 +51,15 @@ def add_connection_args(parser):
 
 
 @contextmanager
-def connected(serial=None):
+def connected(serial=None, clock=None):
     """Open in reset, configure clock, release global reset; reset again on exit."""
+    clock = CLOCK_CONFIG if clock is None else clock
     with Board.open(serial=serial) as board:
         board.set(rst_n=0)
         bus = ScanBus(Scan(board, length=DEFAULT_CHAIN_LENGTH, verbose=False),
                       ScanMap(MAP_PATH))
-        bus.write_clk_config(CLOCK_CONFIG)
-        if bus.read_clk_config() != CLOCK_CONFIG:
+        bus.write_clk_config(clock)
+        if bus.read_clk_config() != clock:
             raise ScanError("clock configuration readback mismatch")
         time.sleep(0.001)
         board.reset_release()
@@ -160,8 +161,12 @@ def main():
                         help="run the FFT this many times (one D6 trigger each), e.g. for scope averaging")
     parser.add_argument("--wait", action="store_true",
                         help="before each start write, print READY and wait for Enter (arm the scope then)")
+    parser.add_argument("--clock", type=lambda x: int(x, 0), default=CLOCK_CONFIG,
+                        help=f"static_config_clk value (default 0x{CLOCK_CONFIG:02X})")
     add_connection_args(parser)
     args = parser.parse_args()
+    if not 0 <= args.clock <= 0x1F:
+        parser.error("--clock must be 0x00..0x1F")
     if args.repeat < 1:
         parser.error("--repeat must be at least 1")
     if (args.input is None) != (args.expected is None):
@@ -176,7 +181,7 @@ def main():
         expected = load_words(args.expected, args.points) if args.expected else generated_expected
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    print(f"Group 9: {args.points} points, {args.stages} stages, clock config 0x08 (osc 0 /4)")
+    print(f"Group 9: {args.points} points, {args.stages} stages, clock config 0x{args.clock:02X}")
     if args.input is None:
         print(f"Random binary16 input; seed={seed}; exact per-operation FPGA golden model, raw SRAM order")
     if args.offline:
@@ -184,7 +189,7 @@ def main():
             print(f"{i:04d}: input={a:08X} expected={b:08X}")
         return 0
     try:
-        with connected(args.serial) as bus:
+        with connected(args.serial, args.clock) as bus:
             for i in range(args.repeat):
                 if args.repeat > 1:
                     print(f"--- run {i + 1}/{args.repeat} ---")

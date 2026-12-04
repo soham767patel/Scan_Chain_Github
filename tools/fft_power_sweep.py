@@ -69,7 +69,7 @@ def channels() -> tuple[list[float], list[float], list[float]]:
     return t1, c1, c2
 
 
-def onset_us(t, i) -> float | None:
+def onset_us(t, i, step_a: float = 2e-3) -> float | None:
     """When the start step (25 -> 40 mA) begins, in us from the trigger.
 
     The start commit always steps the current up, so a capture whose step is
@@ -81,12 +81,12 @@ def onset_us(t, i) -> float | None:
     n = max(1, round(1e-6 / dt))
     pre = statistics.mean(x for tt, x in zip(t, i) if tt < -1e-6)
     for k in range(0, len(i) - n, max(1, n // 10)):
-        if statistics.mean(i[k:k + n]) > pre + 2e-3:
+        if statistics.mean(i[k:k + n]) > pre + step_a:
             return t[k] * 1e6
     return None
 
 
-def capture_checked(points: int, seed: int, extra: tuple = (), tries: int = 3):
+def capture_checked(points: int, seed: int, extra: tuple = (), tries: int = 3, step_a: float = 2e-3):
     """run_once + channels, retried until the step starts at the trigger.
     Returns (passed, t, c1, c2, i, attempts) or None if every try failed."""
     for attempt in range(1, tries + 1):
@@ -96,7 +96,7 @@ def capture_checked(points: int, seed: int, extra: tuple = (), tries: int = 3):
             continue
         t, c1, c2 = channels()
         i = [(b - a) / SHUNT_OHM for a, b in zip(c1, c2)]
-        on = onset_us(t, i)
+        on = onset_us(t, i, step_a)
         if on is not None and -1.0 <= on <= 2.5:
             return ok, t, c1, c2, i, attempt
         print(f"    false trigger: step at {on} us, retrying (attempt {attempt})", flush=True)
