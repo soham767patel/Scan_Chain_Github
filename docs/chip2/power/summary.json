@@ -1,0 +1,319 @@
+{
+  "meta": {
+    "date": "2026-12-03 22:47",
+    "shunt_ohm": 0.5,
+    "vcore_v": 1.2,
+    "clock_config": "0x05",
+    "seed": 1,
+    "scope_s_per_div": 1e-05,
+    "note": "current = (CH2 pre-shunt - CH1 post-shunt) / R; t=0 is the start-write commit (D6 rises in the same MPSSE transfer). Board decoupling sits between shunt and chip, so peaks are low-passed: true on-die peak is higher and shorter."
+  },
+  "derived": {
+    "8": {
+      "compute_charge_nC": 0.0,
+      "compute_energy_nJ": 0.0,
+      "butterflies": 12,
+      "pJ_per_butterfly": 0.0
+    },
+    "16": {
+      "compute_charge_nC": -1.8037011614718566,
+      "compute_energy_nJ": -2.1644413937662277,
+      "butterflies": 32,
+      "pJ_per_butterfly": -67.63879355519461
+    },
+    "32": {
+      "compute_charge_nC": 2.1499391885420494,
+      "compute_energy_nJ": 2.579927026250459,
+      "butterflies": 80,
+      "pJ_per_butterfly": 32.24908782813074
+    },
+    "64": {
+      "compute_charge_nC": 4.861023874777089,
+      "compute_energy_nJ": 5.833228649732507,
+      "butterflies": 192,
+      "pJ_per_butterfly": 30.381399217356805
+    },
+    "128": {
+      "compute_charge_nC": 23.58209055978135,
+      "compute_energy_nJ": 28.29850867173762,
+      "butterflies": 448,
+      "pJ_per_butterfly": 63.16631399941433
+    },
+    "256": {
+      "compute_charge_nC": 57.30489944995484,
+      "compute_energy_nJ": 68.7658793399458,
+      "butterflies": 1024,
+      "pJ_per_butterfly": 67.15417904291581
+    },
+    "512": {
+      "compute_charge_nC": 133.78251642292756,
+      "compute_energy_nJ": 160.53901970751306,
+      "butterflies": 2304,
+      "pJ_per_butterfly": 69.67839397027477
+    },
+    "1024": {
+      "compute_charge_nC": 296.6897426926976,
+      "compute_energy_nJ": 356.02769123123716,
+      "butterflies": 5120,
+      "pJ_per_butterfly": 69.536658443601
+    }
+  },
+  "runs": {
+    "8": [
+      {
+        "before_mA": 25.513877265886197,
+        "after_mA": 40.282537728000094,
+        "peak_mA": 42.03015559999983,
+        "peak_mW": 50.43618671999979,
+        "t_peak_us": 14.133047800000002,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -60.02392399451217,
+        "passed": true
+      },
+      {
+        "before_mA": 25.58211140468219,
+        "after_mA": 40.38963319200002,
+        "peak_mA": 41.86935159999996,
+        "peak_mW": 50.24322191999995,
+        "t_peak_us": 63.93304780000001,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -64.3744299029566,
+        "passed": true
+      },
+      {
+        "before_mA": 25.55051530100325,
+        "after_mA": 40.32113068800001,
+        "peak_mA": 41.56382400000003,
+        "peak_mW": 49.876588800000036,
+        "t_peak_us": 76.73304780000001,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -61.85446527322747,
+        "passed": true
+      }
+    ],
+    "16": [
+      {
+        "before_mA": 25.64933715719057,
+        "after_mA": 40.51795478399998,
+        "peak_mA": 42.126637999999886,
+        "peak_mW": 50.55196559999986,
+        "t_peak_us": 44.9330478,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -63.658166434699325,
+        "passed": true
+      },
+      {
+        "before_mA": 25.61706879598653,
+        "after_mA": 40.48193468800013,
+        "peak_mA": 41.30653759999986,
+        "peak_mW": 49.56784511999983,
+        "t_peak_us": 10.933047800000002,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -63.673480121234974,
+        "passed": true
+      },
+      {
+        "before_mA": 25.563960451504947,
+        "after_mA": 40.42693971999991,
+        "peak_mA": 41.94975359999988,
+        "peak_mW": 50.33970431999986,
+        "t_peak_us": 56.333047799999996,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -63.00184297904594,
+        "passed": true
+      }
+    ],
+    "32": [
+      {
+        "before_mA": 25.572699799330998,
+        "after_mA": 40.29733169600004,
+        "peak_mA": 41.75678879999985,
+        "peak_mW": 50.108146559999824,
+        "t_peak_us": 16.533047800000002,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -59.70452608468542,
+        "passed": true
+      },
+      {
+        "before_mA": 25.63152233277584,
+        "after_mA": 40.367442239999946,
+        "peak_mA": 40.95276879999985,
+        "peak_mW": 49.143322559999824,
+        "t_peak_us": 12.333047800000001,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -58.33935672768759,
+        "passed": true
+      },
+      {
+        "before_mA": 25.699420342809304,
+        "after_mA": 40.487080415999934,
+        "peak_mA": 41.69246719999984,
+        "peak_mW": 50.03096063999981,
+        "t_peak_us": 38.3330478,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -62.11654749171966,
+        "passed": true
+      }
+    ],
+    "64": [
+      {
+        "before_mA": 25.55891852006679,
+        "after_mA": 40.48547237600016,
+        "peak_mA": 41.86935160000013,
+        "peak_mW": 50.24322192000016,
+        "t_peak_us": 73.73304780000001,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -56.99344139845038,
+        "passed": true
+      },
+      {
+        "before_mA": 25.5848004347825,
+        "after_mA": 40.44494976800016,
+        "peak_mA": 41.772869199999924,
+        "peak_mW": 50.1274430399999,
+        "t_peak_us": 36.3330478,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -52.19458949579532,
+        "passed": true
+      },
+      {
+        "before_mA": 25.550851429765792,
+        "after_mA": 40.46778393600008,
+        "peak_mA": 42.12663799999981,
+        "peak_mW": 50.55196559999977,
+        "t_peak_us": 14.733047800000003,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -57.624995892365746,
+        "passed": true
+      }
+    ],
+    "128": [
+      {
+        "before_mA": 25.61068234949822,
+        "after_mA": 40.38802515200022,
+        "peak_mA": 41.210055199999914,
+        "peak_mW": 49.4520662399999,
+        "t_peak_us": 10.1330478,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -36.462180929685445,
+        "passed": true
+      },
+      {
+        "before_mA": 25.5774056020066,
+        "after_mA": 40.394778919999936,
+        "peak_mA": 41.788949599999846,
+        "peak_mW": 50.14673951999982,
+        "t_peak_us": 20.1330478,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -38.27237471344612,
+        "passed": true
+      },
+      {
+        "before_mA": 25.559590777591872,
+        "after_mA": 40.40153268800009,
+        "peak_mA": 41.403020000000126,
+        "peak_mW": 49.68362400000015,
+        "t_peak_us": 85.73304780000002,
+        "fwhm_us": 0.0,
+        "excess_charge_nC": -41.06025681723096,
+        "passed": true
+      }
+    ],
+    "256": [
+      {
+        "before_mA": 25.521272098662113,
+        "after_mA": 40.38062816800005,
+        "peak_mA": 43.46131119999993,
+        "peak_mW": 52.15357343999992,
+        "t_peak_us": 6.533047799999999,
+        "fwhm_us": 33.6,
+        "excess_charge_nC": -1.838366644585088,
+        "passed": true
+      },
+      {
+        "before_mA": 25.595892683946403,
+        "after_mA": 40.518598000000125,
+        "peak_mA": 43.62211519999992,
+        "peak_mW": 52.3465382399999,
+        "t_peak_us": 6.1330478,
+        "fwhm_us": 7.4,
+        "excess_charge_nC": -5.675416376013647,
+        "passed": true
+      },
+      {
+        "before_mA": 25.513205008361123,
+        "after_mA": 40.37998495200006,
+        "peak_mA": 43.26834640000001,
+        "peak_mW": 51.92201568000001,
+        "t_peak_us": 7.333047799999999,
+        "fwhm_us": 6.400000000000001,
+        "excess_charge_nC": -4.549565823272633,
+        "passed": true
+      }
+    ],
+    "512": [
+      {
+        "before_mA": 25.601606872909617,
+        "after_mA": 40.368728671999946,
+        "peak_mA": 53.881410399999886,
+        "peak_mW": 64.65769247999987,
+        "t_peak_us": 5.1330478,
+        "fwhm_us": 6.999999999999999,
+        "excess_charge_nC": 71.9280511497001,
+        "passed": true
+      },
+      {
+        "before_mA": 25.5552211036789,
+        "after_mA": 40.3349598319999,
+        "peak_mA": 53.55980240000003,
+        "peak_mW": 64.27176288000003,
+        "t_peak_us": 5.333047800000001,
+        "fwhm_us": 6.800000000000001,
+        "excess_charge_nC": 72.45962414858273,
+        "passed": true
+      },
+      {
+        "before_mA": 25.604295903009948,
+        "after_mA": 40.42147238400003,
+        "peak_mA": 53.73668680000006,
+        "peak_mW": 64.48402416000008,
+        "t_peak_us": 4.7330478,
+        "fwhm_us": 6.800000000000001,
+        "excess_charge_nC": 68.55796980211075,
+        "passed": true
+      }
+    ],
+    "1024": [
+      {
+        "before_mA": 25.52261661371229,
+        "after_mA": 40.38191459999997,
+        "peak_mA": 74.57688519999991,
+        "peak_mW": 89.49226223999989,
+        "t_peak_us": 6.533047799999999,
+        "fwhm_us": 7.2,
+        "excess_charge_nC": 234.65937971281969,
+        "passed": true
+      },
+      {
+        "before_mA": 25.57673334448152,
+        "after_mA": 40.46199499200007,
+        "peak_mA": 74.83417160000016,
+        "peak_mW": 89.8010059200002,
+        "t_peak_us": 6.733047800000001,
+        "fwhm_us": 7.2,
+        "excess_charge_nC": 234.83527741947015,
+        "passed": true
+      },
+      {
+        "before_mA": 25.444634740802602,
+        "after_mA": 40.319522648,
+        "peak_mA": 74.68944800000018,
+        "peak_mW": 89.62733760000022,
+        "t_peak_us": 6.733047800000001,
+        "fwhm_us": 7.2,
+        "excess_charge_nC": 236.52689562008143,
+        "passed": true
+      }
+    ]
+  }
+}

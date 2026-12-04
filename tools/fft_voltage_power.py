@@ -218,6 +218,10 @@ def main() -> int:
                     help="take the plan and clock table from this chip's tools/chip_shmoo.py results")
     ap.add_argument("--max-volt", type=float, default=1.35,
                     help="highest target (the supply cap leaves ~1.35 V at the chip)")
+    ap.add_argument("--config", nargs="*", default=[], metavar="V=CFG",
+                    help="override the plan, e.g. 1.30=0x05 (clock from the chip's table)")
+    ap.add_argument("--merge", action="store_true",
+                    help="keep the other voltages already in OUT/summary.json")
     ap.add_argument("--reanalyze", action="store_true",
                     help="no bench: redo the analysis from the CSVs and summary.json in --out")
     args = ap.parse_args()
@@ -226,6 +230,10 @@ def main() -> int:
     if args.shmoo_dir:
         PLAN, F_TABLE = plan_from_shmoo(args.shmoo_dir)
         PLAN = {v: c for v, c in PLAN.items() if v <= args.max_volt + 1e-9}
+        for item in args.config:
+            vv, cc = item.split("=")
+            vv, cc = round(float(vv), 3), int(cc, 16)
+            PLAN[vv] = (cc, F_TABLE[cc][vv])
         print("plan from", args.shmoo_dir, {f"{v:.3f}": f"0x{c:02X} {m:.0f} MHz" for v, (c, m) in sorted(PLAN.items())})
     if args.reanalyze:
         return reanalyze(args.out)
@@ -280,6 +288,13 @@ def main() -> int:
         set_vcore(v_start)
         print(f"\nVCORE back to {v_start:.4f} V; chip left in reset")
 
+    if args.merge and (args.out / "summary.json").exists():
+        summary = json.loads((args.out / "summary.json").read_text())
+        for r in results.values():
+            r.pop("_curve", None)
+        summary["voltages"] = {**summary["voltages"], **results}
+        (args.out / "summary.json").write_text(json.dumps(summary, indent=2))
+        return reanalyze(args.out)                     # rebuild every voltage (and the plot) from the CSVs
     save(args.out, results)
     return 0
 

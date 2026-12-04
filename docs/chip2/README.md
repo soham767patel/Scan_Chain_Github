@@ -77,10 +77,15 @@ The "fastest always-pass" column gives the fastest config whose result and every
 | 0.825 | 0.825 | 98 🟢 | 98 🔴 | -0.1% | none | none |
 
 - **Same ring oscillator:** at the same VCORE at the chip, chip 2's clocks match chip 1's within about 0.5%. The 1.40 V row is lower only because the shunt and the supply cap left chip 2 at 1.38 V.
-- **Chip 2's logic is faster at the top:** 0x03 (400–440 MHz) passes at 1.30–1.40 V, where it was marginal on chip 1 at 1.35–1.40 V and failed at 1.30 V. Below 1.30 V it's marginal at 1.25–1.15 V and fails, as on chip 1.
+- **Chip 2's logic is faster at the top:** 0x03 (400–440 MHz) passes the shmoo at 1.30–1.40 V (but at 1.30 V it fails a specific input; see Power), where it was marginal on chip 1 at 1.35–1.40 V and failed at 1.30 V. Below 1.30 V it's marginal at 1.25–1.15 V and fails, as on chip 1.
 - **0x05 is near chip 2's edge in the middle:** single bad runs at 1.25, 1.00 and 0.90 V (1, 1 and 2 of 16), so the fastest always-pass drops to 0x06 there. Chip 1 also had 1 bad 0x05 run in 74 at 1.00 V.
 - **Same floor:** both chips work down to 0.85 V. At 0.825 V chip 2's 0x08 and 0x06 are marginal (3 of 16 bad) and 0x05 fails, while chip 1's 0x05 passed but its slower configs failed. Below that, both fail.
 
 ## Power
 
-Pending: the 8–1024-point size sweep and the 512-point patterns (supply at 1.200 V, as for chip 1), the voltage sweep at the configs above, and the efficiency point. They're running now and will go in [`power/`](power/).
+Full results: [`power/README.md`](power/README.md). Chip 2's power matches chip 1 within a few percent everywhere:
+
+- **1.2 V, 1024 points:** 98.1 mW while computing (chip 1: 97.7 mW), and about 70 pJ per butterfly on both chips.
+- **Most efficient point:** 0.85 V at 109 MHz, 24.7 mW, **353 nJ per FFT** at 71.5 MS/s (chip 1: 351 nJ).
+- **Static current in reset:** tens of µA, at the limit of the supply readback.
+- **0x03 isn't always-pass at 1.30 V,** even though the shmoo shows it green there. It fails a specific 1024-point input every time (the same 16 words). The 16-run shmoo can't rule out data-dependent failures like this, so the power sweep uses 0x05 at 1.30 and 1.35 V.
