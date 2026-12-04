@@ -94,7 +94,7 @@ def load_words(path, count):
     return words
 
 
-def run_fft(bus, inputs, expected, stages=9, timeout=30.0):
+def run_fft(bus, inputs, expected, stages=9, timeout=30.0, wait=False):
     """Follow supplied stimulus; stage count is independent of point count."""
     points = len(inputs)
     bus.write(REGISTERS["reset"], 0)
@@ -113,15 +113,27 @@ def run_fft(bus, inputs, expected, stages=9, timeout=30.0):
         bus.write(addr, value)
     for addr, value in enumerate(inputs):
         check_word(bus, addr, value)
-    bus.write(REGISTERS["start"], 1)
 
-    deadline = time.monotonic() + timeout
-    while True:
-        if time.monotonic() >= deadline:
-            raise ScanError(f"FFT done timeout after {timeout:g} seconds")
-        if read_word(bus, REGISTERS["done"]) & 1:
-            break
-        time.sleep(0.01)
+    # Scope trigger: D6 rises inside the start write's own USB transfer, right
+    # before the scan_id edge that commits it, so the edge marks the moment
+    # the FFT is started.  It goes low again once done is seen.
+    board = bus.scan.board
+    if wait:
+        # Opening the FT232H floats its pins, which glitches D6 (and lets
+        # rst_n float high), so arm the scope only after this prompt.
+        print("READY: arm the scope (Single), then press Enter to start", flush=True)
+        sys.stdin.readline()
+    try:
+        bus.write(REGISTERS["start"], 1, trigger=True)
+        deadline = time.monotonic() + timeout
+        while True:
+            if time.monotonic() >= deadline:
+                raise ScanError(f"FFT done timeout after {timeout:g} seconds")
+            if read_word(bus, REGISTERS["done"]) & 1:
+                break
+            time.sleep(0.01)
+    finally:
+        board.set(trigger=0)
 
     failures = 0
     for addr, want in enumerate(expected):
@@ -144,8 +156,14 @@ def main():
     parser.add_argument("--seed", type=int, default=None, help="reproduce random inputs using this seed")
     parser.add_argument("--offline", action="store_true", help="generate vectors without opening USB")
     parser.add_argument("--timeout", type=positive_seconds, default=30.0)
+    parser.add_argument("--repeat", type=int, default=1,
+                        help="run the FFT this many times (one D6 trigger each), e.g. for scope averaging")
+    parser.add_argument("--wait", action="store_true",
+                        help="before each start write, print READY and wait for Enter (arm the scope then)")
     add_connection_args(parser)
     args = parser.parse_args()
+    if args.repeat < 1:
+        parser.error("--repeat must be at least 1")
     if (args.input is None) != (args.expected is None):
         parser.error("provide both --input and --expected, or neither to generate random vectors")
     if args.stages is None:
@@ -167,7 +185,10 @@ def main():
         return 0
     try:
         with connected(args.serial) as bus:
-            run_fft(bus, inputs, expected, args.stages, args.timeout)
+            for i in range(args.repeat):
+                if args.repeat > 1:
+                    print(f"--- run {i + 1}/{args.repeat} ---")
+                run_fft(bus, inputs, expected, args.stages, args.timeout, args.wait)
     except (ScanError, FT232HError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1

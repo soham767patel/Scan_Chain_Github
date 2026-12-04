@@ -1,0 +1,226 @@
+{
+  "cap_uF": 10.1,
+  "smooth_us": 1.0,
+  "two_pole_fit": {
+    "tau1_us": 2.3000000000000016,
+    "tau2_us": 2.1999999999999997,
+    "t0_us": -0.10000000000000003,
+    "rms_mA": 0.21938717482036357,
+    "from_mA": 25.030889950629074,
+    "to_mA": 39.761432199182806
+  },
+  "implied_by_fit": {
+    "R_total_ohm_if_C": 0.44554455445544566,
+    "L_uH_if_C": 0.5009900990099013
+  },
+  "cap_that_flattens_8pt_uF": 6.0000000000000036,
+  "settled_mA": 39.89880749826273,
+  "plateau_above_settled_mA": {
+    "model": 46.27132684646392,
+    "cap_installed": 65.20356239298182,
+    "cap_fitted": 46.7332651001511
+  },
+  "chip_total_during_compute_mW": {
+    "model": 103.40416121367198,
+    "cap_installed": 126.12284386949347,
+    "cap_fitted": 103.95848711809658
+  },
+  "per_size": {
+    "16": {
+      "butterflies": 32,
+      "model": {
+        "charge_nC": 5.969578404572285,
+        "energy_nJ": 7.163494085486742,
+        "duration_us": 0.1290124751421189,
+        "window": null
+      },
+      "cap_installed": {
+        "charge_nC": 9.740606404582929,
+        "energy_nJ": 11.688727685499515,
+        "duration_us": 0.14938764151989584
+      },
+      "cap_fitted": {
+        "charge_nC": 8.52093840457854,
+        "energy_nJ": 10.225126085494248,
+        "duration_us": 0.18233133050553726,
+        "window": null
+      }
+    },
+    "32": {
+      "butterflies": 80,
+      "model": {
+        "charge_nC": 5.009130571429721,
+        "energy_nJ": 6.010956685715666,
+        "duration_us": 0.10825560693452477,
+        "window": null
+      },
+      "cap_installed": {
+        "charge_nC": 10.3371773142964,
+        "energy_nJ": 12.404612777155679,
+        "duration_us": 0.1585370021962027
+      },
+      "cap_fitted": {
+        "charge_nC": 9.410888914292352,
+        "energy_nJ": 11.293066697150824,
+        "duration_us": 0.2013745218555663,
+        "window": null
+      }
+    },
+    "64": {
+      "butterflies": 192,
+      "model": {
+        "charge_nC": 17.524206516573525,
+        "energy_nJ": 21.029047819888234,
+        "duration_us": 0.37872712348884663,
+        "window": null
+      },
+      "cap_installed": {
+        "charge_nC": 20.94728399086874,
+        "energy_nJ": 25.136740789042488,
+        "duration_us": 0.32125980885245925
+      },
+      "cap_fitted": {
+        "charge_nC": 20.057255990864725,
+        "energy_nJ": 24.068707189037667,
+        "duration_us": 0.42918584755165917,
+        "window": null
+      }
+    },
+    "128": {
+      "butterflies": 448,
+      "model": {
+        "charge_nC": 25.55051493257425,
+        "energy_nJ": 30.660617919089095,
+        "duration_us": 0.5521889401908696,
+        "window": {
+          "start_us": 0.077,
+          "end_us": 0.237,
+          "window_us": 0.16800000000001883,
+          "avg_mA": 63.948925130911505,
+          "avg_mW": 76.7387101570938,
+          "avg_above_settled_mA": 24.05011763264878
+        }
+      },
+      "cap_installed": {
+        "charge_nC": 27.029387938290796,
+        "energy_nJ": 32.43526552594896,
+        "duration_us": 0.4145385151716818
+      },
+      "cap_fitted": {
+        "charge_nC": 26.295860452575692,
+        "energy_nJ": 31.555032543090828,
+        "duration_us": 0.5626797185307446,
+        "window": {
+          "start_us": 0.509,
+          "end_us": 0.765,
+          "window_us": 0.2640000000000296,
+          "avg_mA": 64.03976718657304,
+          "avg_mW": 76.84772062388765,
+          "avg_above_settled_mA": 24.14095968831032
+        }
+      }
+    },
+    "256": {
+      "butterflies": 1024,
+      "model": {
+        "charge_nC": 66.76854386743625,
+        "energy_nJ": 80.1222526409235,
+        "duration_us": 1.4429788038926474,
+        "window": {
+          "start_us": -0.099,
+          "end_us": 1.189,
+          "window_us": 1.296000000000145,
+          "avg_mA": 71.32276641360188,
+          "avg_mW": 85.58731969632225,
+          "avg_above_settled_mA": 31.42395891533916
+        }
+      },
+      "cap_installed": {
+        "charge_nC": 71.60817515887292,
+        "energy_nJ": 85.92981019064752,
+        "duration_us": 1.098224890340968
+      },
+      "cap_fitted": {
+        "charge_nC": 70.4604000731551,
+        "energy_nJ": 84.55248008778612,
+        "duration_us": 1.5077140431372789,
+        "window": {
+          "start_us": 0.293,
+          "end_us": 1.661,
+          "window_us": 1.376000000000154,
+          "avg_mA": 73.38827981719315,
+          "avg_mW": 88.06593578063178,
+          "avg_above_settled_mA": 33.48947231893043
+        }
+      }
+    },
+    "512": {
+      "butterflies": 2304,
+      "model": {
+        "charge_nC": 139.27073180344462,
+        "energy_nJ": 167.12487816413355,
+        "duration_us": 3.0098711512113847,
+        "window": {
+          "start_us": -0.115,
+          "end_us": 2.957,
+          "window_us": 3.0800000000003447,
+          "avg_mA": 77.18904418694149,
+          "avg_mW": 92.62685302432979,
+          "avg_above_settled_mA": 37.29023668867877
+        }
+      },
+      "cap_installed": {
+        "charge_nC": 144.9739134605818,
+        "energy_nJ": 173.96869615269816,
+        "duration_us": 2.2234047978364146
+      },
+      "cap_fitted": {
+        "charge_nC": 143.8316323748697,
+        "energy_nJ": 172.59795884984365,
+        "duration_us": 3.077714173547114,
+        "window": {
+          "start_us": 0.221,
+          "end_us": 3.277,
+          "window_us": 3.064000000000343,
+          "avg_mA": 79.76474314913604,
+          "avg_mW": 95.71769177896323,
+          "avg_above_settled_mA": 39.86593565087332
+        }
+      }
+    },
+    "1024": {
+      "butterflies": 5120,
+      "model": {
+        "charge_nC": 305.10946730746304,
+        "energy_nJ": 366.13136076895563,
+        "duration_us": 6.593920859885168,
+        "window": {
+          "start_us": -0.115,
+          "end_us": 6.405,
+          "window_us": 6.528000000000731,
+          "avg_mA": 83.76299997304977,
+          "avg_mW": 100.51559996765972,
+          "avg_above_settled_mA": 43.864192474787046
+        }
+      },
+      "cap_installed": {
+        "charge_nC": 314.1903417874575,
+        "energy_nJ": 377.028410144949,
+        "duration_us": 4.818606994106129
+      },
+      "cap_fitted": {
+        "charge_nC": 311.32529927317415,
+        "energy_nJ": 373.590359127809,
+        "duration_us": 6.661749368592001,
+        "window": {
+          "start_us": 0.181,
+          "end_us": 6.677,
+          "window_us": 6.504000000000729,
+          "avg_mA": 83.58028114296125,
+          "avg_mW": 100.2963373715535,
+          "avg_above_settled_mA": 43.68147364469853
+        }
+      }
+    }
+  }
+}

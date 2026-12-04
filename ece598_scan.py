@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import time
 
-from ece598_board import (PINS, Board, C_DATA_OUT, C_DIR,
+from ece598_board import (PINS, Board, C_DATA_OUT, C_DIR, D_DIR, D_TRIGGER,
                           LOAD_CHAIN_ACTIVE_HIGH, LOAD_CHIP_ACTIVE_HIGH)
 
 # Logical scan chain length per block, from share/block_scan.sv.
@@ -404,9 +404,14 @@ class ScanBus:
 
     # -- compiled accesses ---------------------------------------------------
     def _compile_write(self, c: int, level: int, addr: int,
-                       data: int) -> tuple[bytes, int, int]:
+                       data: int, mark_d: int | None = None
+                       ) -> tuple[bytes, int, int]:
         """Groups A..C: shift wen=1 + addr + data, UPDATE, toggle scan_id.
-        Clock generator: scan_id = 0, shift, UPDATE, pulse scan_id 0->1->0."""
+        Clock generator: scan_id = 0, shift, UPDATE, pulse scan_id 0->1->0.
+
+        mark_d: if given, an ADBUS byte (0x80) written in the same stream
+        just before the scan_id edge that commits the write, e.g. to raise
+        the scope trigger exactly when the chip sees the write."""
         s, cmd = self.scan, bytearray()
 
         def add(step):
@@ -420,6 +425,8 @@ class ScanBus:
         add(lambda c: s._op_shift(c, self.frame(wen=1, addr=addr, wdata=data)))
         add(s._op_update)
         add(lambda c: s._op_delay(c, self.settle_us))
+        if mark_d is not None:
+            cmd.extend(bytes([0x80, mark_d & 0xFF, D_DIR]))
         if clock_target:
             add(lambda c: s._op_scan_id(c, 1))
             add(lambda c: s._op_delay(c, self.settle_us))
@@ -458,14 +465,25 @@ class ScanBus:
         fields = self.decode([(b >> C_DATA_OUT) & 1 for b in raw])
         return fields["static_rdata"], fields["static_ready"]
 
-    def write(self, addr: int, data: int) -> None:
-        """write_stuff / write_clk from the chip testbench (one USB write)."""
-        if self.settle_s > 0:
-            return self._write_stepwise(addr, data)
+    def write(self, addr: int, data: int, trigger: bool = False) -> None:
+        """write_stuff / write_clk from the chip testbench (one USB write).
+
+        trigger=True raises the trigger pin (D6) inside the same transfer,
+        right before the commit edge, so a scope edge lines up with the
+        moment the write takes effect (USB latency does not move it).  The
+        caller lowers it again with board.set(trigger=0)."""
         s = self.scan
-        cmd, c, level = self._compile_write(s.board.c_value, s.scan_id, addr, data)
+        if self.settle_s > 0:
+            if trigger:
+                raise ScanError("trigger=True needs the compiled write path")
+            return self._write_stepwise(addr, data)
+        mark_d = (s.board.d_value | (1 << D_TRIGGER)) if trigger else None
+        cmd, c, level = self._compile_write(s.board.c_value, s.scan_id,
+                                            addr, data, mark_d)
         s._transfer(cmd, c)
         s.scan_id = level
+        if trigger:
+            s.board.adopt_d(mark_d)
 
     def write_many(self, items, max_bytes: int = 65536) -> None:
         """Several writes [(addr, data), ...] in as few USB writes as possible.

@@ -217,6 +217,10 @@ class Board:
         """Tell the shadow register what the ACBUS byte ended up as."""
         self._c_val = value & 0xFF
 
+    def adopt_d(self, value: int) -> None:
+        """Tell the shadow register what the ADBUS byte ended up as."""
+        self._d_val = value & 0xFF
+
     # -- reset --------------------------------------------------------------
     def reset_assert(self) -> None:
         self.set(rst_n=0)

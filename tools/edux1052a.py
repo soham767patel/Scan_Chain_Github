@@ -69,6 +69,58 @@ def screenshot(path: str) -> None:
         os.close(fd)
 
 
+def clear() -> None:
+    """USBTMC device clear: recovers the link after a timed-out read."""
+    import fcntl
+    global DEV
+    DEV = DEV or "/dev/usbtmc0"
+    fd = os.open(DEV, os.O_RDWR)
+    try:
+        fcntl.ioctl(fd, 0x5B02)        # USBTMC_IOCTL_CLEAR
+    finally:
+        os.close(fd)
+
+
+def _block(cmd: str) -> bytes:
+    """Send a query that answers with an IEEE 488.2 definite-length block."""
+    global DEV
+    DEV = DEV or find()
+    fd = os.open(DEV, os.O_RDWR)
+    try:
+        os.write(fd, (cmd + "\n").encode())
+        buf = b""
+        while len(buf) < 2:
+            buf += os.read(fd, 1 << 20)
+        ndig = int(buf[1:2])
+        while len(buf) < 2 + ndig:
+            buf += os.read(fd, 1 << 20)
+        size = int(buf[2:2 + ndig])
+        start = 2 + ndig
+        while len(buf) < start + size:
+            buf += os.read(fd, 1 << 20)
+        return buf[start:start + size]
+    finally:
+        os.close(fd)
+
+
+def waveform(source: str) -> tuple[list[float], list[float]]:
+    """(time_s, volts) of the stopped acquisition for CHANnel1/2 or FUNCtion.
+
+    Each source has its own record length (math is shorter than the
+    channels), so always use the time axis returned with that source.
+    """
+    q(f":WAVeform:SOURce {source}")
+    q(":WAVeform:FORMat BYTE")
+    q(":WAVeform:POINts:MODE RAW")
+    q(":WAVeform:POINts MAX")
+    pre = [float(x) for x in q(":WAVeform:PREamble?").split(",")]
+    xinc, xorg, xref, yinc, yorg, yref = pre[4:10]
+    data = _block(":WAVeform:DATA?")
+    t = [xorg + (i - xref) * xinc for i in range(len(data))]
+    v = [(b - yref) * yinc + yorg for b in data]
+    return t, v
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args[:1] == ["--png"]:
