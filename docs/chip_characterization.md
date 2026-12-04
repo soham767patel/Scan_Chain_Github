@@ -51,6 +51,33 @@ Each point is one clock config at one VCORE: green = every FFT and SRAM word cor
 
 At 1.00 V, 0x05 (182 MHz) is green: the 33-run re-test passed, after 1 bad run in the 16-run sweep. The 2026-12-03 power sweep (`power/voltage/`) treated it as marginal and used 0x06 there.
 
+**Shmoo table** (the same data as the plots; also in `shmoo_table.md` and `shmoo_points.csv`):
+
+🟢 pass · 🟠 marginal (occasional bad runs) · 🔴 fail. Each cell is the measured chip clock in MHz. Blank: not tested. 0x00 and 0x01 were never run.
+
+| VCORE (V) | 0x13 | 0x10 | 0x0C | 0x08 | 0x06 | 0x05 | 0x03 | 0x04 | 0x02 | fastest pass (MHz) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1.400 |  |  |  | 🟢 254 | 🟢 284 | 🟢 360 | 🟠 454 | 🔴 485 | 🔴 540 | 360 |
+| 1.350 |  |  |  | 🟢 239 | 🟢 268 | 🟢 339 | 🟠 430 | 🔴 458 | 🔴 511 | 339 |
+| 1.300 |  |  |  | 🟢 224 | 🟢 252 | 🟢 319 | 🔴 404 | 🔴 430 | 🔴 480 | 319 |
+| 1.250 |  |  |  | 🟢 209 | 🟢 235 | 🟢 297 | 🔴 377 | 🔴 402 | 🔴 449 | 297 |
+| 1.200 |  |  |  | 🟢 194 | 🟢 218 | 🟢 275 | 🔴 350 | 🔴 372 | 🔴 416 | 275 |
+| 1.150 |  |  |  | 🟢 178 | 🟢 200 | 🟢 253 | 🔴 321 | 🔴 341 | 🔴 383 | 253 |
+| 1.100 |  |  |  | 🟢 161 | 🟢 182 | 🟢 230 | 🔴 292 | 🔴 310 | 🔴 348 | 230 |
+| 1.050 |  |  |  | 🟢 144 | 🟢 163 | 🟢 206 | 🔴 263 | 🔴 278 | 🔴 313 | 206 |
+| 1.000 |  |  |  | 🟢 127 | 🟢 144 | 🟢 182 | 🔴 233 | 🔴 246 | 🔴 277 | 182 |
+| 0.950 |  |  |  | 🟢 110 | 🟢 125 | 🟢 158 | 🔴 202 | 🔴 213 | 🔴 242 | 158 |
+| 0.900 |  |  |  | 🟢 93 | 🟢 106 | 🟢 134 | 🔴 172 | 🔴 181 | 🔴 206 | 134 |
+| 0.875 | 🟢 10 | 🟢 22 | 🟢 43 | 🟢 85 | 🟢 96 | 🟢 122 | 🔴 156 | 🔴 165 | 🔴 188 | 122 |
+| 0.850 | 🟢 9 | 🟢 20 | 🟢 39 | 🟢 77 | 🟢 87 | 🟢 110 | 🔴 142 | 🔴 149 | 🔴 171 | 110 |
+| 0.825 | 🔴 8 | 🟠 18 | 🟠 35 | 🔴 68 | 🔴 78 | 🟢 98 | 🔴 127 | 🔴 134 | 🔴 153 | 98 |
+| 0.800 | 🔴 7 | 🔴 16 | 🔴 31 | 🔴 61 | 🔴 69 | 🔴 87 | 🔴 113 | 🔴 119 | 🔴 136 | none |
+| 0.775 | 🔴 6 | 🔴 14 | 🔴 27 | 🔴 53 | 🔴 60 | 🔴 76 | 🔴 99 | 🔴 105 | 🔴 119 | none |
+| 0.750 | 🔴 6 | 🔴 12 | 🔴 23 | 🔴 46 | 🔴 52 | 🔴 66 | 🔴 86 | 🔴 91 | 🔴 103 | none |
+| 0.700 | 🔴 4 | 🔴 8 | 🔴 16 | 🔴 32 | 🔴 37 | 🔴 47 | 🔴 61 | 🔴 64 | 🔴 73 | none |
+
+At 0.825 V, 0x05 passed but the slower 0x08 and 0x06 failed, and 0x10 and 0x0C were marginal. That voltage is at the chip's edge, so its "fastest pass" isn't a reliable operating point. The lowest voltage where everything tested below the top config passes is 0.850 V.
+
 Regenerate with `.venv/bin/python tools/plot_shmoo.py`. Its inputs are copied into `docs/shmoo_data/`.
 
 ## 1. Chip clock (MHz) vs VCORE, all configs

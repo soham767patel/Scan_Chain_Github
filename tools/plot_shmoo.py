@@ -2,8 +2,9 @@
 
     .venv/bin/python tools/plot_shmoo.py
 
-Writes docs/shmoo_log.png (log clock axis, every point) and
-docs/shmoo_above1v.png (linear clock axis, VCORE >= 1.0 V).  Inputs, copied
+Writes docs/shmoo_log.png (log clock axis, every point),
+docs/shmoo_above1v.png (linear clock axis, VCORE >= 1.0 V), and the same
+data as docs/shmoo_table.md (VCORE x config) and docs/shmoo_points.csv.  Inputs, copied
 from the 2026-11-29 characterization runs into docs/shmoo_data/:
   sweep_full.json       16-run clktest per point + clkfreq of all configs
   sweep_edges.json      33-run re-tests at the edges (override the sweep)
@@ -77,10 +78,41 @@ def plot(points, out, log, vmin):
     print(f"wrote {out} ({n} points)")
 
 
+def table(points):
+    """Markdown (rows: VCORE high to low; columns: configs slow to fast) and CSV."""
+    mark = {"PASS": "🟢", "MARGINAL": "🟠", "FAIL": "🔴"}
+    vs = sorted({v for v, _ in points}, reverse=True)
+    cfgs = sorted({c for _, c in points}, key=lambda c: max(m for (v, cc), (m, _) in points.items() if cc == c))
+    lines = ["| VCORE (V) | " + " | ".join(f"0x{c}" for c in cfgs) + " | fastest pass (MHz) |",
+             "|---|" + "---|" * (len(cfgs) + 1)]
+    for v in vs:
+        cells, best = [], None
+        for c in cfgs:
+            if (v, c) in points:
+                m, vd = points[(v, c)]
+                cells.append(f"{mark[vd]} {m:.0f}")
+                if vd == "PASS":
+                    best = max(best or 0, m)
+            else:
+                cells.append("")
+        lines.append(f"| {v:.3f} | " + " | ".join(cells) + f" | {best:.0f} |" if best else
+                     f"| {v:.3f} | " + " | ".join(cells) + " | none |")
+    md = ("🟢 pass · 🟠 marginal (occasional bad runs) · 🔴 fail. Each cell is the measured chip clock in MHz. "
+          "Blank: not tested. 0x00 and 0x01 were never run.\n\n" + "\n".join(lines) + "\n")
+    (ROOT / "docs/shmoo_table.md").write_text(md)
+    with open(ROOT / "docs/shmoo_points.csv", "w") as f:
+        f.write("vcore_V,config,clock_MHz,verdict\n")
+        for (v, c), (m, vd) in sorted(points.items()):
+            f.write(f"{v:.3f},0x{c},{m:.1f},{vd}\n")
+    print(f"wrote docs/shmoo_table.md and docs/shmoo_points.csv ({len(points)} points)")
+    return md
+
+
 def main():
     points = load_points()
     plot(points, ROOT / "docs/shmoo_log.png", log=True, vmin=0)
     plot(points, ROOT / "docs/shmoo_above1v.png", log=False, vmin=1.0)
+    table(points)
 
 
 if __name__ == "__main__":
